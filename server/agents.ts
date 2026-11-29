@@ -3,7 +3,7 @@ import { EFEK, KAMERA, type Efek, type Gerak, type Kamera } from "../src/shared/
  * Tugas tiap karyawan. Masing-masing memakai Gemini bila tersedia, kalau tidak memakai templat.
  */
 import { aiAktif, generateJson } from "./ai.ts";
-import { getProject, listProjects } from "./store.ts";
+import { getProject, listProjects, rapikanRiset } from "./store.ts";
 import { adeganTemplat, naskahTemplat, paketTemplat, risetTemplat } from "./templates.ts";
 import { ATURAN_AMAN } from "../src/shared/kebijakan.ts";
 import { kembangkan } from "../src/shared/karakter.ts";
@@ -52,7 +52,7 @@ export async function riset(p: Project): Promise<Riset> {
     .map((x) => x.riset!.topik)
     .slice(0, 40);
   const kategori = p.format === "ide-bermanfaat" && !p.ide ? KATEGORI_IDE[Math.floor(Math.random() * KATEGORI_IDE.length)] : "";
-  return generateJson<Riset>(`${KONTEKS(p)}
+  const hasil = await generateJson<Riset>(`${KONTEKS(p)}
 
 Peranmu: Peneliti Tren.
 ${p.ide ? `Ide dari pemilik kanal: "${p.ide}".` : "Pemilik kanal belum memberi ide; pilih sendiri topik yang berpotensi viral bulan ini."}
@@ -63,7 +63,11 @@ ${FORMATS[p.format].riset}
 Sudut cerita harus dari sudut pandang orang DEWASA biasa (bukan anak/remaja, bukan tokoh terkenal), karena videonya dibuat dengan Google Veo yang menolak keduanya.
 
 Balas JSON:
-{"topik": string, "sudut": string (kalimat pembuka konsep, mis. "POV: kamu ..."), "alasan": string (kenapa berpotensi ditonton), "fakta": string[] (3-5 fakta pendek), "kataKunci": string[] (3-6 kata kunci pencarian)}`);
+{"topik": string, "sudut": string (kalimat pembuka konsep, mis. "POV: kamu ..."), "alasan": string (kenapa berpotensi ditonton), "fakta": string[] (3-5 fakta pendek), "kataKunci": string[] (3-6 kata kunci pencarian)}
+Balas SATU objek JSON saja, bukan daftar.`);
+  const r = rapikanRiset(hasil);
+  if (!r?.topik) throw new Error("Riset dari Gemini tidak berisi topik, coba ulangi");
+  return r;
 }
 
 /** Part-part sebelumnya dari cerita bersambung (yang masih ada). */

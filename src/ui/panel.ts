@@ -409,8 +409,8 @@ function sectionRiset(p: Project) {
   return `<details class="card" open><summary><h3>Riset · Dimas</h3>${ulangBtn("riset")}</summary>
     <p><strong>${esc(r.sudut)}</strong></p>
     <p class="muted">${esc(r.alasan)}</p>
-    <ul class="bullets">${r.fakta.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
-    <p class="tags">${r.kataKunci.map((k) => `<span>${esc(k)}</span>`).join("")}</p>
+    <ul class="bullets">${(r.fakta ?? []).map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
+    <p class="tags">${(r.kataKunci ?? []).map((k) => `<span>${esc(k)}</span>`).join("")}</p>
   </details>`;
 }
 

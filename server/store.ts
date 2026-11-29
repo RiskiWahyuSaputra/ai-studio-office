@@ -3,7 +3,18 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { ROOT } from "./paths.ts";
 import { broadcast } from "./events.ts";
-import type { Adegan, Format, Gaya, Naskah, Project, Settings, SumberVisual, Video } from "../src/shared/types.ts";
+import type { Adegan, Format, Gaya, Naskah, Project, Riset, Settings, SumberVisual, Video } from "../src/shared/types.ts";
+
+/**
+ * Gemini kadang membalas riset sebagai daftar ([{...}]) atau tanpa sebagian field.
+ * Ambil yang pertama dan pastikan semua field ada, supaya panel tidak crash saat membuka proyeknya.
+ */
+export function rapikanRiset(r: unknown): Riset | undefined {
+  const x = (Array.isArray(r) ? r[0] : r) as Partial<Riset> | undefined;
+  if (!x || typeof x !== "object") return undefined;
+  const daftar = (v: unknown) => (Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? [v] : []);
+  return { topik: String(x.topik ?? ""), sudut: String(x.sudut ?? ""), alasan: String(x.alasan ?? ""), fakta: daftar(x.fakta), kataKunci: daftar(x.kataKunci) };
+}
 
 interface Db {
   projects: Project[];
@@ -49,6 +60,7 @@ export async function loadDb() {
   }
   // tugas yang terputus saat server mati dikembalikan ke antrean
   for (const p of db.projects) if (p.status === "jalan") p.status = "antre";
+  for (const p of db.projects) if (p.riset) p.riset = rapikanRiset(p.riset);
   await save();
 }
 
