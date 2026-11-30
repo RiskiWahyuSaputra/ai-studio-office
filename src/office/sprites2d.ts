@@ -4,7 +4,7 @@
  * (canvas di-skala oleh office.ts), jadi semua ukuran di sini dalam satuan "piksel dunia".
  */
 import type { Look } from "../shared/team.ts";
-import type { PoseOpts } from "./sprites.ts";
+import type { PoseOpts, Snack } from "./sprites.ts";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -109,7 +109,18 @@ export function drawPerson(ctx: Ctx, x: number, y: number, look: Look, o: PoseOp
 
   // lengan & tangan
   const kulit = look.skin;
-  if (o.armsUp) {
+  if (o.gaming) {
+    // lengan ke depan memegang stik PS
+    const k = Math.floor(o.t * 10) % 2 ? 0.3 : 0;
+    garis(ctx, [[x - 3.7, Y - 8.8], [x - 3, Y - 5.8]], look.shirt, 1.6);
+    garis(ctx, [[x + 3.7, Y - 8.8], [x + 3, Y - 5.8]], look.shirt, 1.6);
+    rr(ctx, x - 3.4, Y - 6.6, 6.8, 2.4, 1.1, "#eef0f6");
+    lingkaran(ctx, x - 2.8, Y - 5.4, 0.85, kulit);
+    lingkaran(ctx, x + 2.8, Y - 5.4, 0.85, kulit);
+    rr(ctx, x - 0.9, Y - 6.3, 1.8, 1.2, 0.4, "#1d1b26", false);
+    lingkaran(ctx, x - 1.6 + k, Y - 5.6, 0.3, "#4fa3ff", false);
+    lingkaran(ctx, x + 1.6 - k, Y - 5.6, 0.3, "#ef6b6b", false);
+  } else if (o.armsUp) {
     garis(ctx, [[x - 3.6, Y - 9], [x - 5.2, Y - 14]], look.shirt, 1.6);
     garis(ctx, [[x + 3.6, Y - 9], [x + 5.2, Y - 14]], look.shirt, 1.6);
     lingkaran(ctx, x - 5.3, Y - 14.6, 0.9, kulit);
@@ -265,6 +276,42 @@ export function drawPerson(ctx: Ctx, x: number, y: number, look: Look, o: PoseOp
       break;
     }
   }
+
+  if (o.snack) {
+    const sx = x + arah * (o.sitting ? 4.4 : 5.2);
+    const sy = o.sitting ? Y - (Math.floor(o.t * 1.5) % 2 ? 11.6 : 8.6) : Y - 6.4;
+    drawSnack(ctx, sx, sy, o.snack);
+  }
+}
+
+function drawSnack(ctx: Ctx, x: number, y: number, s: Snack) {
+  switch (s) {
+    case "soda":
+      rr(ctx, x - 0.9, y - 1.5, 1.8, 3, 0.5, "#e84a4a");
+      rr(ctx, x - 0.9, y - 1.5, 1.8, 0.7, 0.3, "#cfd3dc", false);
+      break;
+    case "susu":
+      rr(ctx, x - 1, y - 1.5, 2, 3, 0.3, "#f4f0e2");
+      rr(ctx, x - 1, y - 0.5, 2, 0.8, 0, "#4f8fd6", false);
+      break;
+    case "keripik":
+      rr(ctx, x - 1.4, y - 1.6, 2.8, 3.2, 0.7, "#f2c94c");
+      lingkaran(ctx, x, y, 0.55, "#c94b4b", false);
+      break;
+    case "eskrim":
+      ctx.beginPath();
+      ctx.moveTo(x - 1, y - 0.4);
+      ctx.lineTo(x + 1, y - 0.4);
+      ctx.lineTo(x, y + 1.8);
+      ctx.closePath();
+      ctx.fillStyle = "#d9a066";
+      ctx.fill();
+      ctx.lineWidth = TEBAL;
+      ctx.strokeStyle = GARIS;
+      ctx.stroke();
+      lingkaran(ctx, x, y - 0.8, 1.1, "#f7b2c8");
+      break;
+  }
 }
 
 export function drawDesk(ctx: Ctx, x: number, y: number, screenOn: boolean, t: number, accent: string) {
@@ -357,6 +404,100 @@ export function drawSofa(ctx: Ctx, x: number, y: number) {
   garis(ctx, [[x + 22, y - 9], [x + 22, y - 2]], "#5a83c4", 0.3);
   rr(ctx, x + 2, y - 0.6, 2.2, 2, 0.8, "#2a2438");
   rr(ctx, x + 40, y - 0.6, 2.2, 2, 0.8, "#2a2438");
+}
+
+/** Kulkas camilan (18x38). x = kiri, y = bawah. */
+export function drawFridge(ctx: Ctx, x: number, y: number, open: boolean, t: number) {
+  rr(ctx, x, y - 38, 18, 38, 2.4, vertikal(ctx, y - 38, y, "#eef3f8", "#c3ccd8"));
+  garis(ctx, [[x + 0.6, y - 26], [x + 17.4, y - 26]], "#aeb8c6", 0.4);
+  rr(ctx, x + 13.4, y - 35, 1.2, 6, 0.6, "#8b95a5");
+  if (open) {
+    rr(ctx, x + 1, y - 25, 16, 22.5, 1.2, "#fff6d6");
+    garis(ctx, [[x + 1.5, y - 18], [x + 16.5, y - 18]], "#d9cfa8", 0.5);
+    garis(ctx, [[x + 1.5, y - 11], [x + 16.5, y - 11]], "#d9cfa8", 0.5);
+    rr(ctx, x + 3, y - 23.5, 2, 4.5, 0.6, "#e84a4a");
+    rr(ctx, x + 6, y - 23.5, 2, 4.5, 0.6, "#e84a4a");
+    rr(ctx, x + 10, y - 22.5, 4.5, 3.5, 0.8, "#f2c94c");
+    rr(ctx, x + 3, y - 16.5, 3, 4.5, 0.4, "#f4f0e2");
+    rr(ctx, x + 9, y - 16, 5, 4, 1.2, "#f7b2c8");
+    rr(ctx, x + 4, y - 9.5, 9, 4.5, 1.6, "#7ee8b4");
+    rr(ctx, x + 17, y - 26, 4.4, 24, 1.2, vertikal(ctx, y - 26, y - 2, "#e6ecf3", "#c3ccd8"));
+    const g = ctx.createRadialGradient(x + 9, y, 0, x + 9, y, 14);
+    g.addColorStop(0, `rgba(255,246,214,${0.3 + 0.05 * Math.sin(t * 6)})`);
+    g.addColorStop(1, "rgba(255,246,214,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x - 6, y - 8, 30, 16);
+  } else {
+    rr(ctx, x + 13.4, y - 23, 1.2, 9, 0.6, "#8b95a5");
+    rr(ctx, x + 3.6, y - 21, 4.4, 5.4, 0.4, "#f4f0e2");
+  }
+  lingkaran(ctx, x + 5, y - 33, 1.4, "#ef6b8f");
+  lingkaran(ctx, x + 9, y - 32.4, 1.1, "#7ee8b4");
+}
+
+/** Papan dart di dinding. (cx, cy) = pusat, panah = posisi panah yang menancap. */
+export function drawDartBoard(ctx: Ctx, cx: number, cy: number, panah: { x: number; y: number }[]) {
+  lingkaran(ctx, cx, cy, 9.2, "#24213a");
+  const N = 16;
+  for (const [r, a, b] of [[8, "#c94b4b", "#4c9152"], [6.2, "#1d1b26", "#efe6c8"]] as [number, string, string][]) {
+    for (let i = 0; i < N; i++) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, (i / N) * Math.PI * 2, ((i + 1) / N) * Math.PI * 2);
+      ctx.closePath();
+      ctx.fillStyle = i % 2 ? a : b;
+      ctx.fill();
+    }
+  }
+  lingkaran(ctx, cx, cy, 1.8, "#4c9152", false);
+  lingkaran(ctx, cx, cy, 0.9, "#c94b4b", false);
+  for (const p of panah) drawDart(ctx, p.x, p.y);
+}
+
+export function drawDart(ctx: Ctx, x: number, y: number) {
+  garis(ctx, [[x, y], [x + 2.2, y + 2.2]], "#cfd3dc", 0.45);
+  elips(ctx, x + 2.6, y + 2.6, 1, 0.6, "#f2b33d", true, Math.PI / 4);
+}
+
+/** Rak TV + PlayStation di depan sofa (40x24, dilihat dari belakang). x = kiri, y = bawah. */
+export function drawTV(ctx: Ctx, x: number, y: number, t: number, on: boolean) {
+  if (on) {
+    const hue = (t * 50) % 360;
+    const g = ctx.createRadialGradient(x + 20, y - 24, 0, x + 20, y - 24, 22);
+    g.addColorStop(0, `hsla(${hue}, 85%, 65%, ${0.3 + 0.08 * Math.sin(t * 9)})`);
+    g.addColorStop(1, `hsla(${(hue + 120) % 360}, 85%, 65%, 0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - 2, y - 46, 44, 26);
+  }
+  // rak kayu
+  rr(ctx, x + 2, y - 2, 2.2, 2, 0.6, "#2a1d15");
+  rr(ctx, x + 35.8, y - 2, 2.2, 2, 0.6, "#2a1d15");
+  rr(ctx, x, y - 8.5, 40, 7.5, 1.6, vertikal(ctx, y - 8.5, y - 1, "#6a4a36", "#46301f"));
+  rr(ctx, x - 0.4, y - 9, 40.8, 2.2, 1, "#7a5640");
+  garis(ctx, [[x + 20, y - 6.4], [x + 20, y - 2]], "#3a281d", 0.3);
+  // TV dari belakang
+  rr(ctx, x + 17.5, y - 11, 5, 2.4, 0.6, "#1d1b26");
+  rr(ctx, x + 6, y - 24, 28, 13.5, 1.6, vertikal(ctx, y - 24, y - 10.5, "#34303f", "#211e2b"));
+  rr(ctx, x + 13, y - 20.5, 14, 6, 1.2, "#2a2736");
+  for (let i = 0; i < 4; i++) garis(ctx, [[x + 15.5 + i * 3, y - 19.2], [x + 15.5 + i * 3, y - 16]], "#1a1823", 0.35);
+  // konsol PS5 berdiri dengan lampu biru
+  ctx.beginPath();
+  ctx.moveTo(x + 1, y - 8.6);
+  ctx.quadraticCurveTo(x + 0.4, y - 16, x + 2, y - 20.5);
+  ctx.lineTo(x + 5.4, y - 20.5);
+  ctx.quadraticCurveTo(x + 6.6, y - 16, x + 6, y - 8.6);
+  ctx.closePath();
+  ctx.fillStyle = "#eef0f6";
+  ctx.fill();
+  ctx.lineWidth = TEBAL;
+  ctx.strokeStyle = GARIS;
+  ctx.stroke();
+  rr(ctx, x + 2.4, y - 19.6, 2.6, 11, 0.8, "#1d1b26", false);
+  garis(ctx, [[x + 3.7, y - 18.6], [x + 3.7, y - 9.8]], on ? "#4fa3ff" : "#34405a", 0.5);
+  if (on) lingkaran(ctx, x + 3.7, y - 14, 2.2, "rgba(79,163,255,0.18)", false);
+  // stik cadangan
+  rr(ctx, x + 29.5, y - 11, 6.4, 2.2, 1, "#eef0f6");
+  rr(ctx, x + 31.8, y - 10.6, 1.8, 1, 0.4, "#1d1b26", false);
 }
 
 export function drawServerRack(ctx: Ctx, x: number, y: number, t: number) {

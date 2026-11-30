@@ -1,5 +1,6 @@
 import { OWNER, SEKRETARIS, TEAM, type Member } from "../shared/team.ts";
 import * as Piksel from "./sprites.ts";
+import type { Snack } from "./sprites.ts";
 import * as Halus from "./sprites2d.ts";
 
 const { drawText } = Piksel;
@@ -15,6 +16,25 @@ const SPEED = 42;
 const LANE_X = 264;
 const COFFEE = { x: 313, y: 100 };
 const SOFA = { x: 322, y: 204 };
+// PlayStation di depan sofa: TV (dilihat dari belakang) + dua kursi pemain di sofa
+const TV = { x: 302, y: 234 };
+const PS_SEAT: Pt[] = [{ x: 312, y: 201 }, { x: 332, y: 201 }];
+const PS_FRONT_Y = 206;
+const PENONTON = { x: 354, y: 206 };
+const SOFA_TENGAH = { x: 322, y: 197 };
+// kulkas camilan di samping mesin kopi, papan dart di dinding kanan
+const KULKAS = { x: 330, y: 84 };
+const DEPAN_KULKAS = { x: 339, y: 98 };
+const DART = { x: 368, y: 28 };
+const LEMPAR_DART = { x: 368, y: 106 };
+// rapat di depan papan kanban
+const RAPAT_KIYU = { x: 258, y: 68 };
+const RAPAT_Y = 74;
+const RAPAT = [
+  [["k", "Oke tim, kumpul sebentar!"], ["k", "Minggu ini target 3 video horor"], ["p", "Siap, bos!"], ["k", "Thumbnail harus lebih serem"], ["p", "Noted 📝"], ["k", "Mantap. Bubar, semangat!"]],
+  [["k", "Rapat kilat ya, 2 menit"], ["k", "Views kemarin naik 40%!"], ["p", "Wih, gila! 🔥"], ["k", "Pertahankan hook 3 detik pertama"], ["p", "Aman, bos"], ["k", "Oke, lanjut kerja!"]],
+  [["k", "Cek papan dulu ya"], ["k", "Kolom review numpuk nih"], ["p", "Aku bantu review!"], ["k", "Sip. Jangan lupa makan siang"], ["p", "Traktir dong 😆"], ["k", "Haha, nanti. Bubar!"]],
+] as ["k" | "p", string][][];
 // ruang owner (Kiyu) di sisi kanan, dipisah dinding dengan pintu
 const ROOM_X = 390;
 const DOOR = { y1: 150, y2: 186 };
@@ -52,6 +72,11 @@ type Step =
   | { kind: "hold" }
   | { kind: "face"; dir: 1 | -1 }
   | { kind: "pose"; armsUp?: boolean; watering?: boolean }
+  | { kind: "game"; on: boolean }
+  | { kind: "kulkas"; on: boolean }
+  | { kind: "snack"; item: Snack; ms: number }
+  /** lempar satu panah dart (clear: cabut semua panah) */
+  | { kind: "dart"; clear?: boolean }
   | { kind: "fx"; jenis: Partikel["jenis"]; dx?: number; dy?: number };
 
 interface Partikel {
@@ -88,8 +113,14 @@ const OBROLAN = [
   ["Ochi bulunya rontok di kursiku", "Namanya juga kucing putih", "Untung lucu"],
   ["Kiyu lagi cek proyek", "Semoga di-approve", "Pasti, naskahnya bagus"],
 ];
-const TITIK_OBROL: Pt[] = [{ x: 300, y: 132 }, { x: 240, y: 148 }, { x: 130, y: 148 }, { x: 330, y: 228 }];
-const TITIK_KUCING: Pt[] = [{ x: 240, y: 148 }, { x: 300, y: 132 }, { x: 150, y: 222 }, { x: 60, y: 148 }, { x: 330, y: 228 }, { x: 200, y: 222 }];
+const OBROLAN_MABAR = [
+  ["Mabar FIFA, yuk!", "Gas! Aku pakai Madrid", "GOOOL! ⚽", "Curang ih, rematch!"],
+  ["Tekken satu ronde aja", "Siap-siap kalah ya", "Combo apaan tuh 😱", "K.O.! Hahaha"],
+  ["Render masih lama, main co-op dulu", "Kamu jaga belakang ya", "Awas, bosnya di kanan!", "Menang! GG 🎮"],
+  ["Balapan? Taruhan kopi", "Deal, siapin dompet", "Eh kok aku nabrak 😭", "Kopi satu ya, makasih 😎"],
+];
+const TITIK_OBROL: Pt[] = [{ x: 300, y: 132 }, { x: 240, y: 148 }, { x: 130, y: 148 }, { x: 362, y: 224 }];
+const TITIK_KUCING: Pt[] = [{ x: 240, y: 148 }, { x: 300, y: 132 }, { x: 150, y: 222 }, { x: 60, y: 148 }, { x: 362, y: 224 }, { x: 200, y: 222 }];
 const KUCING: { nama: string; bulu: string; gelap: string; mata: string; tidurDi: Pt }[] = [
   { nama: "Ciko", bulu: "#e59b4a", gelap: "#b8722e", mata: "#1a1520", tidurDi: { x: 310, y: 196 } },
   { nama: "Bubbie", bulu: "#2b2833", gelap: "#17151c", mata: "#f2d74a", tidurDi: { x: 324, y: 196 } },
@@ -111,6 +142,9 @@ interface Actor {
   carrying: boolean;
   armsUp: boolean;
   watering: boolean;
+  gaming: boolean;
+  snack: Snack | null;
+  snackUntil: number;
   walkT: number;
   steps: Step[];
   waitUntil: number;
@@ -184,6 +218,13 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
   let hovered: string | null = null;
   let selectCb: (id: string | null) => void = () => {};
   let brewing = 0;
+  let kulkasBuka = 0;
+  /** panah dart yang menancap di papan & yang sedang melayang */
+  const panahDart: Pt[] = [];
+  const panahTerbang: { dari: Pt; ke: Pt; mulai: number; durasi: number; pelempar: Actor }[] = [];
+  /** rapat di papan kanban (hanya satu pada satu waktu) */
+  let rapat: { kiyu: Actor; peserta: Actor[]; baris: ["k" | "p", string][]; i: number; next: number; mulai: number } | null = null;
+  let nimbrungTerakhir = 0;
 
   const actors: Actor[] = [...TEAM, OWNER, SEKRETARIS].map((m, i) => {
     const desk = m.id === OWNER.id ? OWNER_DESK : m.id === SEKRETARIS.id ? LAIZA_DESK : desks[i];
@@ -205,6 +246,9 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
       carrying: false,
       armsUp: false,
       watering: false,
+      gaming: false,
+      snack: null,
+      snackUntil: 0,
       walkT: 0,
       steps: [],
       waitUntil: 0,
@@ -315,6 +359,13 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
       k.zBerikut = now + 1400 + Math.random() * 600;
     }
     if (now > k.diamSampai) {
+      // masih ada yang main PS: kucing yang ikut nonton tetap di sofa
+      const nonton = Math.abs(k.pos.x - SOFA_TENGAH.x) < 2 && Math.abs(k.pos.y - SOFA_TENGAH.y) < 2;
+      if (nonton && actors.some((a) => a.gaming)) {
+        k.diamSampai = now + 3000;
+        if (Math.random() < 0.3) meong(k, pick(["Meong!", "Mrrp?", "😺"]));
+        return;
+      }
       const r = Math.random();
       kucingJalanKe(k, r < 0.3 ? k.tidurDi : r < 0.42 ? { x: 410 + Math.random() * 50, y: 190 + Math.random() * 14 } : pick(TITIK_KUCING));
     }
@@ -463,14 +514,208 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
 
   function planSofa(a: Actor) {
     a.steps = [];
+    // sofa sedang dipakai main PS: jadi penonton
+    if (psDipakai()) {
+      goTo(a, PENONTON, PENONTON.y);
+      a.steps.push({ kind: "face", dir: -1 }, { kind: "say", text: pick(["Wih, seru!", "Aku next ya!", "Kok kalah sih 😂", "Ayo, ayo!"]), ms: 2400 }, { kind: "wait", ms: 5000 });
+      returnToDesk(a, PENONTON.y);
+      return;
+    }
     goTo(a, SOFA, SOFA.y);
     a.steps.push({ kind: "wait", ms: 5000 });
     returnToDesk(a, SOFA.y);
   }
 
+  /** PlayStation dipakai / sudah dipesan seseorang. */
+  const psDipakai = () => actors.some((x) => x.gaming || x.steps.some((s) => s.kind === "game"));
+
+  /** Main PS di sofa: mabar berdua kalau ada teman senggang, kalau tidak main sendiri. */
+  function planMainPS(a: Actor): boolean {
+    if (psDipakai()) return false;
+    const calon = actors.filter((x) => x !== a && senggang(x));
+    a.steps = [];
+    goTo(a, PS_SEAT[0], PS_FRONT_Y);
+    if (calon.length && Math.random() < 0.65) {
+      const b = pick(calon);
+      b.steps = [];
+      goTo(b, PS_SEAT[1], PS_FRONT_Y);
+      a.steps.push({ kind: "face", dir: 1 }, { kind: "game", on: true }, { kind: "hold" }, { kind: "game", on: false });
+      b.steps.push({ kind: "face", dir: -1 }, { kind: "game", on: true }, { kind: "hold" }, { kind: "game", on: false });
+      a.steps.push({ kind: "fx", jenis: "spark", dx: 0, dy: -18 });
+      returnToDesk(a, PS_FRONT_Y);
+      returnToDesk(b, PS_FRONT_Y);
+      obrolan.push({ a, b, baris: pick(OBROLAN_MABAR), i: 0, next: 0, mulai: performance.now() });
+    } else {
+      a.steps.push({ kind: "face", dir: 1 }, { kind: "game", on: true });
+      a.steps.push({ kind: "say", text: pick(["Ngegame bentar 🎮", "Satu match aja...", "Push rank dulu", "Refreshing dulu ah"]), ms: 2400 }, { kind: "wait", ms: 9000 });
+      if (Math.random() < 0.6) a.steps.push({ kind: "say", text: pick(["Yes, menang! 🏆", "Ez win 😎", "Level up!"]), ms: 2400 }, { kind: "fx", jenis: "spark", dx: 0, dy: -18 });
+      else a.steps.push({ kind: "say", text: pick(["Yah, kalah 😩", "Lag nih!", "Sekali lagi deh..."]), ms: 2400 });
+      a.steps.push({ kind: "wait", ms: 2000 }, { kind: "game", on: false });
+      returnToDesk(a, PS_FRONT_Y);
+    }
+    return true;
+  }
+
+  /** Klik TV: karyawan yang senggang langsung disuruh main PS. */
+  function mainPSSekarang() {
+    if (psDipakai()) {
+      const pemain = actors.find((x) => x.gaming);
+      if (pemain) api.say(pemain.m.id, pick(["Bentar, lagi seru! 🎮", "Satu ronde lagi!", "Antre ya 😆"]), 2200);
+      return;
+    }
+    const calon = actors.filter(senggang);
+    if (!calon.length) {
+      api.say(OWNER.id, "Semua lagi sibuk, nanti aja main PS-nya 😅", 2600);
+      return;
+    }
+    const a = pick(calon);
+    a.nextIdle = performance.now() + 30000 * JEDA;
+    planMainPS(a);
+    a.sayText = pick(["Wah, boleh main? 🎮", "Asik, break dulu!", "Siapa mau mabar?"]);
+    a.sayUntil = performance.now() + 2200;
+  }
+
+  /** Kucing ikut nimbrung waktu ada yang main PS: satu nonton di sofa, satu main kabel stik. */
+  function kucingNimbrung() {
+    const now = performance.now();
+    if (now - nimbrungTerakhir < 20000) return;
+    nimbrungTerakhir = now;
+    const calon = kucingSemua.filter((k) => k.pos.x < ROOM_X && !k.tujuan.length).sort(() => Math.random() - 0.5);
+    const [k1, k2] = calon;
+    if (k1 && Math.random() < 0.85) {
+      kucingJalanKe(k1, { ...SOFA_TENGAH });
+      const jarak = Math.hypot(k1.pos.x - SOFA_TENGAH.x, k1.pos.y - SOFA_TENGAH.y);
+      setTimeout(() => meong(k1, pick(["Meong? 📺", "Mrrp~ ikut nonton", "Purrr..."])), (jarak / 18) * 1000 + 600);
+    }
+    if (k2 && Math.random() < 0.6) {
+      const y = 213;
+      kucingJalanKe(k2, { x: 318, y });
+      k2.tujuan.push({ x: 330, y: y - 1 }, { x: 314, y: y + 1 }, { x: 328, y }, { x: 316, y: y - 1 }, { x: 326, y: y + 1 });
+      const jarak = Math.hypot(k2.pos.x - 318, k2.pos.y - y);
+      setTimeout(() => meong(k2, pick(["Mrrp! 🐾", "Kabelnya gerak! 😼", "Hap!"])), (jarak / 18) * 1000 + 800);
+    }
+  }
+
+  /** Ambil camilan di kulkas, bawa ke meja, lalu dimakan. */
+  function planKulkas(a: Actor) {
+    a.steps = [];
+    const item: Snack = pick(["soda", "susu", "keripik", "eskrim"]);
+    const nama = { soda: "soda", susu: "susu", keripik: "keripik", eskrim: "es krim" }[item];
+    goTo(a, DEPAN_KULKAS, DEPAN_KULKAS.y);
+    a.steps.push({ kind: "face", dir: -1 }, { kind: "kulkas", on: true }, { kind: "wait", ms: 1600 });
+    a.steps.push({ kind: "snack", item, ms: 16000 + Math.abs(a.pos.x - DEPAN_KULKAS.x) * 40 }, { kind: "kulkas", on: false });
+    a.steps.push({ kind: "say", text: pick([`Ambil ${nama} ah`, `Ada ${nama}! 😋`, "Camilan time", "Ngemil dulu"]), ms: 2200 });
+    returnToDesk(a, DEPAN_KULKAS.y);
+    a.steps.push({ kind: "wait", ms: 1500 }, { kind: "say", text: pick(["Nyam 😋", "Enak banget", "Segerrr", "Mood naik 📈"]), ms: 2200 });
+  }
+
+  const dartDipakai = () => actors.some((x) => x.steps.some((s) => s.kind === "dart"));
+
+  /** Lempar tiga panah ke papan dart. */
+  function planDart(a: Actor): boolean {
+    if (dartDipakai()) return false;
+    a.steps = [];
+    goTo(a, LEMPAR_DART, LEMPAR_DART.y);
+    a.steps.push({ kind: "face", dir: 1 }, { kind: "say", text: pick(["Latihan dart dulu 🎯", "Bullseye, ayo!", "Fokus..."]), ms: 2000 }, { kind: "wait", ms: 1200 });
+    for (let i = 0; i < 3; i++) {
+      a.steps.push({ kind: "pose", armsUp: true }, { kind: "wait", ms: 350 }, { kind: "dart" }, { kind: "pose", armsUp: false }, { kind: "wait", ms: 1300 });
+    }
+    a.steps.push({ kind: "say", text: pick(["Lumayan!", "Hampir bullseye 😤", "Tanganku pegel 😅", "Skor tinggi nih"]), ms: 2200 }, { kind: "wait", ms: 2200 }, { kind: "dart", clear: true });
+    returnToDesk(a, LEMPAR_DART.y);
+    return true;
+  }
+  function lemparPanah(a: Actor, now: number) {
+    // makin dekat ke tengah makin jarang
+    const sudut = Math.random() * Math.PI * 2;
+    const jarak = Math.random() < 0.15 ? Math.random() * 1.2 : 1.5 + Math.random() * 6;
+    panahTerbang.push({
+      dari: { x: a.pos.x + 4, y: a.pos.y - 14 },
+      ke: { x: Math.round(DART.x + Math.cos(sudut) * jarak), y: Math.round(DART.y + Math.sin(sudut) * jarak) },
+      mulai: now,
+      durasi: 420,
+      pelempar: a,
+    });
+  }
+  function updatePanah(now: number) {
+    for (let i = panahTerbang.length - 1; i >= 0; i--) {
+      const p = panahTerbang[i];
+      if (now - p.mulai < p.durasi) continue;
+      panahTerbang.splice(i, 1);
+      panahDart.push(p.ke);
+      if (Math.hypot(p.ke.x - DART.x, p.ke.y - DART.y) < 1.5) {
+        semburkan("spark", DART.x, DART.y, 10);
+        p.pelempar.sayText = "BULLSEYE! 🎯";
+        p.pelempar.sayUntil = now + 2400;
+      }
+    }
+  }
+
+  /** Kiyu memanggil semua yang senggang untuk rapat singkat di depan papan kanban. */
+  function planRapat(kiyu: Actor): boolean {
+    if (rapat) return false;
+    const peserta = actors.filter((x) => x !== kiyu && senggang(x)).slice(0, 9);
+    if (peserta.length < 3) return false;
+    kiyu.steps = [];
+    goTo(kiyu, RAPAT_KIYU, RAPAT_KIYU.y);
+    kiyu.steps.push({ kind: "face", dir: -1 }, { kind: "say", text: "Tim, rapat sebentar di papan! 📋", ms: 2600 }, { kind: "hold" });
+    returnToDesk(kiyu, RAPAT_KIYU.y);
+    peserta
+      .sort((p, q) => p.desk.seat.x - q.desk.seat.x)
+      .forEach((p, i) => {
+        p.steps = [];
+        const x = 150 + i * 11;
+        goTo(p, { x, y: RAPAT_Y }, RAPAT_Y);
+        p.steps.push({ kind: "face", dir: 1 }, { kind: "hold" });
+        p.steps.push({ kind: "pose", armsUp: true }, { kind: "wait", ms: 1200 }, { kind: "pose", armsUp: false });
+        returnToDesk(p, RAPAT_Y);
+        p.nextIdle = performance.now() + 30000 * JEDA;
+      });
+    rapat = { kiyu, peserta, baris: pick(RAPAT), i: 0, next: 0, mulai: performance.now() };
+    return true;
+  }
+  function updateRapat(now: number) {
+    if (!rapat) return;
+    const r = rapat;
+    const ikut = (x: Actor) => x.steps.some((s) => s.kind === "hold");
+    const lepas = (x: Actor) => {
+      const i = x.steps.findIndex((s) => s.kind === "hold");
+      if (i >= 0) x.steps.splice(i, 1);
+    };
+    const hadir = r.peserta.filter(ikut);
+    // Kiyu dipanggil kerja, semua peserta bubar, atau kelamaan
+    if (!ikut(r.kiyu) || !hadir.length || now - r.mulai > 80000) {
+      [r.kiyu, ...r.peserta].forEach(lepas);
+      rapat = null;
+      return;
+    }
+    if (r.kiyu.steps[0]?.kind !== "hold") return;
+    const siap = hadir.filter((x) => x.steps[0]?.kind === "hold");
+    // mulai kalau semua sudah berkumpul (atau sudah menunggu terlalu lama)
+    if (r.i === 0 && siap.length < hadir.length && now - r.mulai < 30000) return;
+    if (now < r.next) return;
+    if (r.i < r.baris.length) {
+      const [siapa, teks] = r.baris[r.i];
+      const pembicara = siapa === "k" || !siap.length ? r.kiyu : pick(siap);
+      pembicara.sayText = teks;
+      pembicara.sayUntil = now + 2600;
+      r.i++;
+      r.next = now + 2800;
+      return;
+    }
+    // penutup: semua bersorak
+    for (const x of siap) {
+      x.sayText = pick(["Siap! 💪", "Gas!", "Oke, bos!", "Semangat!"]);
+      x.sayUntil = now + 2200;
+    }
+    semburkan("confetti", 0, 0, 30);
+    [r.kiyu, ...r.peserta].forEach(lepas);
+    rapat = null;
+  }
+
   /** Kiyu keliling: cek papan kanban, menyapa satu anggota tim, atau ngopi. */
   function planOwner(a: Actor) {
     a.steps = [];
+    if (Math.random() < 0.2 && planRapat(a)) return;
     const r = Math.random();
     if (r < 0.4) {
       goTo(a, BOARD, BOARD.y);
@@ -576,12 +821,15 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
     return actors.find((a) => Math.abs(p.x - a.pos.x) < 9 && p.y > a.pos.y - 20 && p.y < a.pos.y + 4);
   }
   const hitKucing = (p: Pt) => kucingSemua.find((k) => Math.abs(p.x - k.pos.x) < 7 && p.y > k.pos.y - 10 && p.y < k.pos.y + 3);
+  const hitTV = (p: Pt) => p.x >= TV.x && p.x <= TV.x + 40 && p.y >= TV.y - 24 && p.y <= TV.y;
   canvas.addEventListener("mousemove", (ev) => {
     const p = toLogical(ev);
     const a = hit(p);
     kucingHover = a ? null : (hitKucing(p) ?? null);
     hovered = a?.m.id ?? null;
-    canvas.style.cursor = a || kucingHover ? "pointer" : "default";
+    const tv = !a && !kucingHover && hitTV(p);
+    canvas.style.cursor = a || kucingHover || tv ? "pointer" : "default";
+    canvas.title = tv ? "Klik: suruh karyawan main PS 🎮" : "";
   });
   canvas.addEventListener("mouseleave", () => {
     hovered = null;
@@ -592,6 +840,7 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
     const a = hit(p);
     const k = a ? undefined : hitKucing(p);
     if (k) return elusLangsung(k);
+    if (!a && hitTV(p)) return mainPSSekarang();
     api.select(a ? a.m.id : null);
   });
 
@@ -617,17 +866,24 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
       else if (a.m.id === SEKRETARIS.id) planLaiza(a);
       else {
         const r = Math.random();
-        if (r < 0.3) {
+        if (r < 0.24) {
           if (!planObrol(a)) planCoffee(a);
-        } else if (r < 0.5) planCoffee(a);
-        else if (r < 0.62) planSofa(a);
-        else if (r < 0.77) planStretch(a);
-        else if (r < 0.88) planSiram(a);
+        } else if (r < 0.36) planCoffee(a);
+        else if (r < 0.47) planKulkas(a);
+        else if (r < 0.55) planSofa(a);
+        else if (r < 0.66) {
+          if (!planMainPS(a)) planSofa(a);
+        } else if (r < 0.76) {
+          if (!planDart(a)) planStretch(a);
+        } else if (r < 0.84) planStretch(a);
+        else if (r < 0.92) planSiram(a);
         else if (!planElusKucing(a)) planStretch(a);
       }
       a.nextIdle = now + ((a.m.id === OWNER.id ? 45000 : 30000) + Math.random() * 40000) * JEDA;
     }
     const s = a.steps[0];
+    // dipanggil kerja/disela saat main PS: stik ditaruh begitu mulai berjalan
+    if (a.gaming && (!s || s.kind === "walk")) a.gaming = false;
     if (!s) return;
     switch (s.kind) {
       case "walk": {
@@ -681,6 +937,25 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
       case "pose":
         if (s.armsUp !== undefined) a.armsUp = s.armsUp;
         if (s.watering !== undefined) a.watering = s.watering;
+        a.steps.shift();
+        break;
+      case "game":
+        a.gaming = s.on;
+        if (s.on) kucingNimbrung();
+        a.steps.shift();
+        break;
+      case "kulkas":
+        kulkasBuka = Math.max(0, kulkasBuka + (s.on ? 1 : -1));
+        a.steps.shift();
+        break;
+      case "snack":
+        a.snack = s.item;
+        a.snackUntil = now + s.ms;
+        a.steps.shift();
+        break;
+      case "dart":
+        if (s.clear) panahDart.length = 0;
+        else lemparPanah(a, now);
         a.steps.shift();
         break;
       case "fx":
@@ -854,6 +1129,9 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
     const t = now / 1000;
     for (const a of actors) update(a, now, dt);
     updateObrolan(now);
+    updateRapat(now);
+    updatePanah(now);
+    for (const a of actors) if (a.snack && now > a.snackUntil) a.snack = null;
     for (const k of kucingSemua) updateKucing(k, now, dt);
 
     ctx.clearRect(0, 0, W, H);
@@ -871,6 +1149,10 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
     items.push({ y: 82, draw: () => G.drawPlant(ctx, 8, 82, t) });
     items.push({ y: 82, draw: () => G.drawPlant(ctx, 370, 82, t) });
     items.push({ y: SOFA.y - 4, draw: () => G.drawSofa(ctx, 300, SOFA.y - 4) });
+    const psOn = actors.some((a) => a.gaming);
+    items.push({ y: TV.y, draw: () => G.drawTV(ctx, TV.x, TV.y, t, psOn) });
+    items.push({ y: 0, draw: () => G.drawDartBoard(ctx, DART.x, DART.y, panahDart) });
+    items.push({ y: KULKAS.y, draw: () => G.drawFridge(ctx, KULKAS.x, KULKAS.y, kulkasBuka > 0, t) });
     items.push({ y: 236, draw: () => G.drawServerRack(ctx, 2, 236, t) });
     items.push({ y: 236, draw: () => G.drawPlant(ctx, 276, 236, t) });
     // ruang owner
@@ -900,24 +1182,35 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
           G.drawPerson(ctx, a.pos.x, a.pos.y, a.m.look, {
             facing: a.facing,
             walkFrame: a.sitting || !a.steps.length || a.steps[0].kind !== "walk" ? 0 : Math.floor(a.walkT * 8) % 4,
-            sitting: a.sitting,
+            sitting: a.sitting || a.gaming,
             typing: a.sitting && a.working,
             t: t + a.desk.x,
             carrying: a.carrying,
             armsUp: a.armsUp,
             watering: a.watering,
+            gaming: a.gaming,
+            snack: a.snack,
           });
         },
       });
     }
-    // kucing yang tidur di sofa digambar di atas bantalnya
+    // kucing yang tidur/duduk di sofa digambar di atas bantalnya
+    const diSofa = (k: Kucing) => k.pos.x > 298 && k.pos.x < 346 && k.pos.y >= 193 && k.pos.y <= 200;
     for (const k of kucingSemua) {
       items.push({
-        y: k.tidur && diTempatTidur(k) ? SOFA.y + 1 : k.pos.y,
+        y: diSofa(k) ? SOFA.y + 1 : k.pos.y,
         draw: () => G.drawCat(ctx, k.pos.x, k.pos.y, k.facing, Math.floor(k.walkT * 6), k.tidur, t, k.warna),
       });
     }
     items.sort((p, q) => p.y - q.y).forEach((it) => it.draw());
+
+    // panah dart yang sedang melayang (lengkung ke atas)
+    for (const p of panahTerbang) {
+      const u = Math.min(1, (now - p.mulai) / p.durasi);
+      const x = p.dari.x + (p.ke.x - p.dari.x) * u;
+      const y = p.dari.y + (p.ke.y - p.dari.y) * u - Math.sin(u * Math.PI) * 8;
+      G.drawDart(ctx, x, y);
+    }
 
     // partikel di atas semua benda
     for (let i = partikel.length - 1; i >= 0; i--) {

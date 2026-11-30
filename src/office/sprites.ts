@@ -24,6 +24,33 @@ export interface PoseOpts {
   armsUp?: boolean;
   /** memegang penyiram tanaman */
   watering?: boolean;
+  /** memegang stik PS (main game di sofa) */
+  gaming?: boolean;
+  /** camilan dari kulkas yang sedang dibawa / dimakan */
+  snack?: Snack | null;
+}
+
+export type Snack = "soda" | "susu" | "keripik" | "eskrim";
+
+function drawSnackPx(ctx: Ctx, sx: number, sy: number, s: Snack) {
+  switch (s) {
+    case "soda":
+      px(ctx, sx, sy, 2, 3, "#e84a4a");
+      px(ctx, sx, sy, 2, 1, "#cfd3dc");
+      break;
+    case "susu":
+      px(ctx, sx, sy, 2, 3, "#f4f0e2");
+      px(ctx, sx, sy + 1, 2, 1, "#4f8fd6");
+      break;
+    case "keripik":
+      px(ctx, sx, sy, 3, 3, "#f2c94c");
+      px(ctx, sx + 1, sy + 1, 1, 1, "#c94b4b");
+      break;
+    case "eskrim":
+      px(ctx, sx, sy, 2, 2, "#f7b2c8");
+      px(ctx, sx, sy + 2, 2, 1, "#d9a066");
+      break;
+  }
 }
 
 /**
@@ -69,7 +96,18 @@ export function drawPerson(ctx: Ctx, x: number, y: number, look: Look, o: PoseOp
     px(ctx, left + (o.facing === 1 ? 8 : -2), T + 8, 4, 3, "#f4f0e2");
     px(ctx, left + (o.facing === 1 ? 9 : -1), T + 9, 2, 1, "#9a93ab");
   }
-  if (o.armsUp) {
+  if (o.gaming) {
+    // lengan ke depan memegang stik PS, jempol bergerak-gerak
+    const k = Math.floor(o.t * 10) % 2;
+    px(ctx, left, T + 8, 1, 3, look.shirt);
+    px(ctx, left + 9, T + 8, 1, 3, look.shirt);
+    px(ctx, left + 1, T + 10, 1, 1, look.skin);
+    px(ctx, left + 8, T + 10, 1, 1, look.skin);
+    px(ctx, left + 2, T + 10, 6, 2, "#eef0f6");
+    px(ctx, left + 4, T + 10, 2, 1, "#1d1b26");
+    px(ctx, left + 2 + k, T + 11, 1, 1, "#4fa3ff");
+    px(ctx, left + 7 - k, T + 11, 1, 1, "#ef6b6b");
+  } else if (o.armsUp) {
     px(ctx, left, T + 3, 1, 5, look.shirt);
     px(ctx, left + 9, T + 3, 1, 5, look.shirt);
     px(ctx, left, T + 2, 1, 1, look.skin);
@@ -170,6 +208,13 @@ export function drawPerson(ctx: Ctx, x: number, y: number, look: Look, o: PoseOp
       px(ctx, left + (o.facing === 1 ? 7 : -1), T + 1, 4, 1, "#a33a3a");
       break;
   }
+
+  if (o.snack) {
+    // duduk: camilan naik-turun ke mulut; berjalan: dipegang di tangan
+    const sx = o.facing === 1 ? left + 8 : left;
+    const sy = o.sitting ? T + (Math.floor(o.t * 1.5) % 2 ? 5 : 8) : T + 9;
+    drawSnackPx(ctx, o.sitting ? sx : o.facing === 1 ? left + 9 : left - 1, sy, o.snack);
+  }
 }
 
 export function drawDesk(ctx: Ctx, x: number, y: number, screenOn: boolean, t: number, accent: string) {
@@ -240,6 +285,97 @@ export function drawSofa(ctx: Ctx, x: number, y: number) {
   px(ctx, x + 43, y - 12, 4, 12, "#3e5d8f");
   px(ctx, x + 2, y, 2, 2, "#2a2438");
   px(ctx, x + 40, y, 2, 2, "#2a2438");
+}
+
+/** Kulkas camilan (18x38). x = kiri, y = bawah. */
+export function drawFridge(ctx: Ctx, x: number, y: number, open: boolean, t: number) {
+  px(ctx, x, y - 38, 18, 38, "#aeb8c6");
+  px(ctx, x + 1, y - 37, 16, 36, "#dfe6ee");
+  px(ctx, x + 1, y - 26, 16, 1, "#aeb8c6");
+  px(ctx, x + 1, y - 2, 16, 1, "#c3ccd8");
+  if (open) {
+    // pintu bawah terbuka: isi kulkas terang
+    px(ctx, x + 1, y - 25, 16, 22, "#fff6d6");
+    px(ctx, x + 1, y - 18, 16, 1, "#d9cfa8");
+    px(ctx, x + 1, y - 11, 16, 1, "#d9cfa8");
+    px(ctx, x + 3, y - 23, 2, 4, "#e84a4a");
+    px(ctx, x + 6, y - 23, 2, 4, "#e84a4a");
+    px(ctx, x + 10, y - 22, 4, 3, "#f2c94c");
+    px(ctx, x + 3, y - 16, 3, 4, "#f4f0e2");
+    px(ctx, x + 3, y - 15, 3, 1, "#4f8fd6");
+    px(ctx, x + 9, y - 16, 5, 4, "#f7b2c8");
+    px(ctx, x + 4, y - 9, 9, 4, "#7ee8b4");
+    px(ctx, x + 17, y - 26, 4, 24, "#c3ccd8");
+    px(ctx, x + 18, y - 25, 2, 22, "#e6ecf3");
+    ctx.fillStyle = `rgba(255, 246, 214, ${0.18 + 0.04 * Math.sin(t * 6)})`;
+    ctx.fillRect(x - 2, y - 2, 22, 6);
+  } else {
+    px(ctx, x + 14, y - 22, 1, 8, "#8b95a5");
+  }
+  px(ctx, x + 14, y - 34, 1, 5, "#8b95a5");
+  // magnet hiasan
+  px(ctx, x + 4, y - 34, 3, 3, "#ef6b8f");
+  px(ctx, x + 8, y - 33, 3, 2, "#7ee8b4");
+  px(ctx, x + 4, y - 20, 4, 5, "#f4f0e2");
+}
+
+/** Papan dart di dinding. (cx, cy) = pusat, panah = posisi panah yang menancap. */
+export function drawDartBoard(ctx: Ctx, cx: number, cy: number, panah: { x: number; y: number }[]) {
+  const R = 8;
+  for (let dy = -R - 1; dy <= R + 1; dy++) {
+    for (let dx = -R - 1; dx <= R + 1; dx++) {
+      const d = Math.hypot(dx, dy);
+      if (d > R + 1.2) continue;
+      const sektor = Math.floor(((Math.atan2(dy, dx) + Math.PI) / (Math.PI * 2)) * 16) % 2;
+      let c: string;
+      if (d > R) c = "#24213a";
+      else if (d > 6.2) c = sektor ? "#c94b4b" : "#4c9152";
+      else if (d > 1.8) c = sektor ? "#1d1b26" : "#efe6c8";
+      else if (d > 0.9) c = "#4c9152";
+      else c = "#c94b4b";
+      ctx.fillStyle = c;
+      ctx.fillRect(cx + dx, cy + dy, 1, 1);
+    }
+  }
+  for (const p of panah) drawDart(ctx, p.x, p.y);
+}
+
+export function drawDart(ctx: Ctx, x: number, y: number) {
+  px(ctx, x, y, 1, 1, "#cfd3dc");
+  px(ctx, x + 1, y + 1, 1, 1, "#3d3a48");
+  px(ctx, x + 2, y + 2, 1, 1, "#f2b33d");
+  px(ctx, x + 2, y + 1, 1, 1, "#f2b33d");
+}
+
+/** Rak TV + PlayStation di depan sofa (40x24, dilihat dari belakang). x = kiri, y = bawah. */
+export function drawTV(ctx: Ctx, x: number, y: number, t: number, on: boolean) {
+  // cahaya layar memantul ke atas saat dimainkan
+  if (on) {
+    const hue = Math.floor(t * 50) % 360;
+    ctx.fillStyle = `hsla(${hue}, 85%, 65%, ${0.16 + 0.06 * Math.sin(t * 9)})`;
+    ctx.fillRect(x + 4, y - 27, 32, 5);
+    ctx.fillStyle = `hsla(${(hue + 120) % 360}, 85%, 70%, 0.1)`;
+    ctx.fillRect(x + 8, y - 31, 24, 4);
+  }
+  // rak kayu
+  px(ctx, x, y - 8, 40, 7, "#4a3426");
+  px(ctx, x, y - 8, 40, 2, "#5e4331");
+  px(ctx, x + 19, y - 6, 1, 5, "#3a281d");
+  px(ctx, x + 2, y - 1, 2, 1, "#2a1d15");
+  px(ctx, x + 36, y - 1, 2, 1, "#2a1d15");
+  // TV dari belakang
+  px(ctx, x + 18, y - 10, 4, 2, "#1d1b26");
+  px(ctx, x + 6, y - 23, 28, 13, "#1d1b26");
+  px(ctx, x + 7, y - 22, 26, 11, "#2b2838");
+  px(ctx, x + 14, y - 19, 12, 5, "#24212f");
+  for (let i = 0; i < 4; i++) px(ctx, x + 15 + i * 3, y - 18, 1, 3, "#1a1823");
+  // konsol PS5 berdiri (putih-hitam) dengan lampu biru
+  px(ctx, x + 1, y - 19, 5, 11, "#eef0f6");
+  px(ctx, x + 2, y - 18, 3, 10, "#1d1b26");
+  px(ctx, x + 3, y - 18, 1, 9, on ? "#4fa3ff" : "#34405a");
+  // stik cadangan di rak
+  px(ctx, x + 30, y - 10, 6, 2, "#eef0f6");
+  px(ctx, x + 32, y - 10, 2, 1, "#1d1b26");
 }
 
 export function drawServerRack(ctx: Ctx, x: number, y: number, t: number) {
