@@ -39,7 +39,7 @@ const CONTOH_CHAT: Record<string, string> = {
   penulis: "Ubah hook proyek ini biar lebih bikin penasaran",
   analis: "Jam berapa biasanya video kita paling rame?",
   peneliti: "Topik apa yang lagi naik minggu ini?",
-  produser: "Proyek mana yang lagi nunggu aku?",
+  produser: "Selesaikan semua proyek Ide Bermanfaat",
 };
 
 /** Kotak chat langsung dengan karyawan (Gemini + aksi kantor). */
@@ -100,7 +100,8 @@ export function renderPanel(s: UiState): string {
 }
 
 function badge(p: Project) {
-  return `<span class="badge badge-${p.status}">${STATUS_LABEL[p.status]}</span>`;
+  const auto = p.autoSelesai ? ` <span class="badge badge-auto" title="Diselesaikan otomatis sampai siap unggah">Auto</span>` : "";
+  return `<span class="badge badge-${p.status}">${STATUS_LABEL[p.status]}</span>${auto}`;
 }
 
 /** Tab daftar proyek: "semua" atau satu format. Diingat per browser. */

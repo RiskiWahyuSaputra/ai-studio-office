@@ -98,6 +98,7 @@ async function jalankan(id: string, stage: StageId, def: StageDef, memberId: str
     tunda.delete(id);
     await hasil.sesudah?.();
     activity({ type: "selesai-kerja", memberId });
+    setujuiOtomatis(id);
     if (pindahKe) serah(memberId, pindahKe, hasil.pesan);
     else activity({ type: "bicara", memberId, teks: hasil.tunggu ? "Giliranmu, Bos!" : "Beres!" });
   } catch (e) {
@@ -131,6 +132,34 @@ async function jalankan(id: string, stage: StageId, def: StageDef, memberId: str
 function serah(dari: string, ke: StageId, label: string) {
   const tujuan = memberForStage(ke);
   activity({ type: "serah", dari, ke: tujuan.id, label: label.length > 28 ? `${label.slice(0, 26)}…` : label });
+}
+
+/** Batas "selesaikan": berhenti di tahap Unggah, karena mengunggah ke akunmu tetap keputusanmu. */
+export const TAHAP_AKHIR_OTOMATIS: StageId = "unggah";
+
+/**
+ * Proyek yang diminta "selesaikan": tahap yang menunggu persetujuan langsung disetujui,
+ * sampai tinggal unggah. Kalau tidak bisa disetujui (mis. klip belum ada), mode otomatis dimatikan dan dicatat.
+ */
+export function setujuiOtomatis(id: string) {
+  const p = getProject(id);
+  if (!p?.autoSelesai || p.status !== "menunggu-kamu") return;
+  if (STAGES.findIndex((s) => s.id === p.tahap) >= STAGES.findIndex((s) => s.id === TAHAP_AKHIR_OTOMATIS)) {
+    void updateProject(id, (x) => {
+      x.autoSelesai = undefined;
+      addLog(x, "Ratna", "Selesai otomatis: video & caption siap, tinggal pilih platform untuk diunggah");
+    });
+    activity({ type: "bicara", memberId: "produser", teks: "Siap diunggah, Bos!" });
+    return;
+  }
+  setTimeout(() => {
+    lanjut(id).catch((e) =>
+      updateProject(id, (x) => {
+        x.autoSelesai = undefined;
+        addLog(x, "Ratna", `Selesai otomatis berhenti: ${(e as Error).message}`);
+      }),
+    );
+  }, 1500);
 }
 
 /** Tombol "Lanjut": konfirmasi tahap sekarang lalu pindah ke tahap berikutnya. */

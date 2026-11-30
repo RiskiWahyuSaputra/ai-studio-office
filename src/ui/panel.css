@@ -268,3 +268,4 @@ a.btn { text-decoration: none; display: inline-block; }
 .chat-form { display: flex; gap: 6px; }
 .chat-form input { flex: 1; min-width: 0; font: 13px var(--font-body); background: #110f19; color: var(--ink); border: 2px solid var(--line); padding: 6px 8px; }
 .chat-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.badge-auto { color: var(--info); }

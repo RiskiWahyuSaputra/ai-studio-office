@@ -131,6 +131,7 @@ export async function buatProyekPart(
       gaya: induk.gaya,
       sumberVisual: induk.sumberVisual,
       durasiTarget: induk.durasiTarget,
+      autoSelesai: induk.autoSelesai,
       suaraLokal: induk.suaraLokal,
       acuanSuara: induk.acuanSuara,
       suara: induk.suara,

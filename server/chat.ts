@@ -5,7 +5,7 @@
  */
 import { generateJson } from "./ai.ts";
 import { activity } from "./events.ts";
-import { kick, lanjut, ulang } from "./pipeline.ts";
+import { TAHAP_AKHIR_OTOMATIS, kick, lanjut, setujuiOtomatis, ulang } from "./pipeline.ts";
 import { addLog, createProject, getProject, listProjects, updateProject } from "./store.ts";
 import { OWNER, SEKRETARIS, TEAM, memberById } from "../src/shared/team.ts";
 import { FORMATS, STAGES, type Format, type Naskah, type Project } from "../src/shared/types.ts";
@@ -17,7 +17,7 @@ export interface PesanChat {
 }
 
 interface Aksi {
-  jenis: "buat_proyek" | "ubah_naskah" | "ulang_tahap" | "setujui" | "tidak_ada";
+  jenis: "buat_proyek" | "ubah_naskah" | "ulang_tahap" | "setujui" | "selesaikan" | "tidak_ada";
   format?: string;
   jumlah?: number;
   durasi?: number;
@@ -77,6 +77,7 @@ AKSI yang boleh kamu jalankan (pilih paling banyak SATU, hanya kalau Kiyu jelas 
 - ubah_naskah: {projectId, instruksi} untuk merevisi hook/narasi/cta. "Proyek ini" = proyek yang sedang dibuka.
 - ulang_tahap: {projectId, tahap} untuk mengerjakan ulang satu tahap. Tahap: ${STAGES.map((s) => s.id).join(", ")}.
 - setujui: {projectId} untuk menyetujui tahap yang sedang menunggu keputusan Kiyu.
+- selesaikan: {format (id format, atau "semua"), projectId (opsional, kalau hanya satu proyek)} untuk menjalankan proyek terus sampai video & caption siap (tinggal unggah), tanpa menunggu persetujuan tiap tahap. Proyek yang gagal dicoba ulang.
 - tidak_ada: hanya mengobrol atau menjawab pertanyaan.
 
 Aturan:
@@ -87,7 +88,7 @@ Aturan:
 
 ${percakapan ? `Percakapan sebelumnya:\n${percakapan}\n` : ""}${OWNER.nama}: ${pesan}
 
-Balas JSON: {"balasan": string, "aksi": {"jenis": "buat_proyek"|"ubah_naskah"|"ulang_tahap"|"setujui"|"tidak_ada", ...field aksinya}}`);
+Balas JSON: {"balasan": string, "aksi": {"jenis": "buat_proyek"|"ubah_naskah"|"ulang_tahap"|"setujui"|"selesaikan"|"tidak_ada", ...field aksinya}}`);
 
   let balasan = String(keputusan.balasan ?? "").trim() || "Siap!";
   activity({ type: "bicara", memberId: m.id, teks: balasan.slice(0, 40) });
@@ -167,6 +168,33 @@ Balas JSON dengan field yang sama: {"judulKerja": string, "hook": string, "naras
       const nama = STAGES.find((s) => s.id === p.tahap)?.nama;
       await lanjut(p.id);
       return { teks: `Tahap ${nama} untuk "${judul(p)}" disetujui`, proyek: [p.id] };
+    }
+    case "selesaikan": {
+      const batas = STAGES.findIndex((s) => s.id === TAHAP_AKHIR_OTOMATIS);
+      const satu = a.projectId ? getProject(String(a.projectId)) : undefined;
+      const format = a.format && a.format in FORMATS ? (a.format as Format) : undefined;
+      if (!satu && !format && a.format !== "semua") throw new Error("sebutkan proyek atau tema mana yang mau diselesaikan");
+      const daftar = (satu ? [satu] : listProjects().filter((p) => !format || p.format === format)).filter(
+        // yang masih berjalan, belum sampai Unggah, dan bukan induk yang sudah dipecah jadi part
+        (p) => p.status !== "selesai" && STAGES.findIndex((s) => s.id === p.tahap) < batas && !p.dipecahMenjadi?.length,
+      );
+      if (!daftar.length) return { teks: "Tidak ada proyek yang perlu diselesaikan: semuanya sudah sampai tahap Unggah" };
+      let dicoba = 0;
+      for (const p of daftar) {
+        await updateProject(p.id, (x) => {
+          x.autoSelesai = true;
+          addLog(x, oleh, "Diminta menyelesaikan proyek ini sampai siap unggah");
+        });
+        if (p.status === "gagal") {
+          dicoba++;
+          await ulang(p.id, p.tahap).catch(() => {});
+        } else setujuiOtomatis(p.id);
+      }
+      kick();
+      return {
+        teks: `${daftar.length} proyek${format ? ` ${FORMATS[format].nama}` : ""} dijalankan sampai siap unggah${dicoba ? ` (${dicoba} yang gagal dicoba ulang)` : ""}. Tiap tahap disetujui otomatis; unggahnya tetap kamu yang pilih`,
+        proyek: daftar.map((p) => p.id),
+      };
     }
     default:
       return { teks: "" };

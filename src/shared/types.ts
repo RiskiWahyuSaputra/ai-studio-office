@@ -277,6 +277,8 @@ export interface Project {
   rencanaPart?: number;
   /** target panjang tiap video/part dalam detik (kosong = 40–60 detik) */
   durasiTarget?: number;
+  /** diminta "selesaikan" lewat chat: tiap tahap disetujui otomatis sampai tinggal unggah */
+  autoSelesai?: boolean;
   /** proyek produksi yang sudah dipecah: id proyek tiap part */
   dipecahMenjadi?: string[];
   ide: string;
