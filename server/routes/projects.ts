@@ -23,6 +23,7 @@ import {
 } from "../store.ts";
 import { activity, subscribe } from "../events.ts";
 import { namaModel } from "../ai.ts";
+import { chat, type PesanChat } from "../chat.ts";
 import { platformStatus } from "./social.ts";
 import { kick, lanjut, ulang } from "../pipeline.ts";
 import { STAGES } from "../../src/shared/types.ts";
@@ -55,6 +56,22 @@ projects.post("/projects", async (req, res) => {
   activity({ type: "serah", dari: "produser", ke: "peneliti", label: ide ? ide.slice(0, 26) : "Cari topik ya" });
   setTimeout(kick, 2500);
   res.status(201).json(p);
+});
+
+/** Chat langsung dengan karyawan/Laiza; boleh menjalankan satu aksi kantor (buat proyek, revisi naskah, dll). */
+projects.post("/chat", async (req, res) => {
+  const b = req.body ?? {};
+  const pesan = String(b.pesan ?? "").trim().slice(0, 1000);
+  if (!pesan) return void res.status(400).json({ error: "Pesannya kosong" });
+  const riwayat: PesanChat[] = (Array.isArray(b.riwayat) ? b.riwayat : [])
+    .filter((r: PesanChat) => (r?.dari === "kamu" || r?.dari === "dia") && typeof r.teks === "string")
+    .slice(-12)
+    .map((r: PesanChat) => ({ dari: r.dari, teks: r.teks.slice(0, 1000) }));
+  try {
+    res.json(await chat(String(b.memberId ?? ""), pesan, riwayat, b.proyekAktif ? String(b.proyekAktif) : undefined));
+  } catch (e) {
+    res.status(503).json({ error: (e as Error).message });
+  }
 });
 
 /** Buat part berikutnya dari cerita ini. */

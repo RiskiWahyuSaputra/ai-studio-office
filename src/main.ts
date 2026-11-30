@@ -4,7 +4,7 @@ import { api, listen } from "./api.ts";
 import { createOffice, type ModeTampilan } from "./office/office.ts";
 import { memberForStage } from "./shared/team.ts";
 import { STAGES, type InfoKuota, type Project, type ServerEvent } from "./shared/types.ts";
-import { esc, judulProyek, pilihTabProyek, renderKuota, renderPanel, type UiState, type View } from "./ui/panel.ts";
+import { esc, judulProyek, pilihTabProyek, renderKuota, renderPanel, type ChatItem, type UiState, type View } from "./ui/panel.ts";
 
 const office = createOffice(document.querySelector<HTMLCanvasElement>("#office")!);
 
@@ -51,11 +51,58 @@ function toast(text: string, bad = false) {
   setTimeout(() => el.remove(), bad ? 6000 : 3000);
 }
 
+const KUNCI_CHAT = "kantor-chat";
+function simpanChat() {
+  try {
+    // simpan 40 pesan terakhir per karyawan
+    const ringkas = Object.fromEntries(Object.entries(state.chat ?? {}).map(([k, v]) => [k, v.slice(-40)]));
+    localStorage.setItem(KUNCI_CHAT, JSON.stringify(ringkas));
+  } catch {
+    // penyimpanan diblokir: riwayat hanya hilang saat halaman dimuat ulang
+  }
+}
+function bacaChat(): Record<string, ChatItem[]> {
+  try {
+    return JSON.parse(localStorage.getItem(KUNCI_CHAT) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+function gulirChat() {
+  const l = panel.querySelector<HTMLElement>("[data-chat-list]");
+  if (l) l.scrollTop = l.scrollHeight;
+}
+
+async function kirimChat(memberId: string, pesan: string) {
+  const daftar = (state.chat ??= {})[memberId] ??= [];
+  const riwayat = daftar.slice(-12).map(({ dari, teks }) => ({ dari, teks }));
+  daftar.push({ dari: "kamu", teks: pesan });
+  state.chatMenunggu = memberId;
+  simpanChat();
+  render(true);
+  gulirChat();
+  try {
+    const r = await api.post<{ balasan: string; aksi?: string; proyek?: string[] }>("/api/chat", { memberId, pesan, riwayat, proyekAktif: state.proyekTerakhir });
+    daftar.push({ dari: "dia", teks: r.balasan, aksi: r.aksi, proyek: r.proyek });
+  } catch (e) {
+    daftar.push({ dari: "dia", teks: "(Pesan tidak terkirim)", aksi: `Gagal: ${(e as Error).message}` });
+  }
+  state.chatMenunggu = null;
+  simpanChat();
+  if (state.view.kind === "member" && state.view.id === memberId) {
+    render(true);
+    gulirChat();
+    panel.querySelector<HTMLInputElement>('#form-chat input[name="pesan"]')?.focus();
+  }
+}
+
 function setView(v: View) {
   state.view = v;
+  if (v.kind === "project") state.proyekTerakhir = v.id;
   office.select(v.kind === "member" ? v.id : null);
   render(true);
   panel.scrollTop = 0;
+  gulirChat();
 }
 
 function sedangMengetik() {
@@ -256,6 +303,10 @@ panel.addEventListener("click", async (ev) => {
       }, 8000);
       return;
     }
+    case "chat-hapus":
+      if (state.chat) delete state.chat[el.dataset.id!];
+      simpanChat();
+      return render(true);
     case "hapus-batal":
       render(true);
       return;
@@ -453,7 +504,10 @@ panel.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const form = ev.target as HTMLFormElement;
   const fd = new FormData(form);
-  if (form.id === "form-baru") {
+  if (form.id === "form-chat") {
+    const pesan = String(fd.get("pesan") ?? "").trim();
+    if (pesan && !state.chatMenunggu) await kirimChat(form.dataset.member!, pesan);
+  } else if (form.id === "form-baru") {
     const p = await run(() => api.create(String(fd.get("format")), String(fd.get("ide") ?? ""), String(fd.get("gaya") ?? "animasi-2d"), Number(fd.get("rencanaPart") ?? 1), String(fd.get("sumberVisual") ?? "antigravity"), Number(fd.get("durasiTarget") ?? 60)), "Proyek diserahkan ke tim");
     if (p) {
       state.projects.set(p.id, p);
@@ -602,7 +656,7 @@ office.onSelect((id) => {
 
 async function boot() {
   const s = await api.state();
-  state = { projects: new Map(s.projects.map((p) => [p.id, p])), settings: s.settings, ai: s.ai, platform: s.platform, suara: s.suara, suaraLokal: s.suaraLokal, voxcpm: s.voxcpm, agy: s.agy, eleven: s.eleven, bawaanLokal: s.bawaanLokal, view: { kind: "list" } };
+  state = { projects: new Map(s.projects.map((p) => [p.id, p])), settings: s.settings, ai: s.ai, platform: s.platform, suara: s.suara, suaraLokal: s.suaraLokal, voxcpm: s.voxcpm, agy: s.agy, eleven: s.eleven, bawaanLokal: s.bawaanLokal, view: { kind: "list" }, chat: state?.chat ?? bacaChat(), proyekTerakhir: state?.proyekTerakhir };
   for (const p of s.projects) {
     if (p.status === "jalan") office.setWorking(memberForStage(p.tahap).id, true, "Lanjut kerja...");
   }

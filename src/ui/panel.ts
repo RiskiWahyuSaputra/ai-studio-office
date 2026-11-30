@@ -18,6 +18,56 @@ export interface UiState {
   eleven?: boolean;
   bawaanLokal?: Record<string, string>;
   view: View;
+  /** riwayat chat per karyawan (disimpan di browser) */
+  chat?: Record<string, ChatItem[]>;
+  /** id karyawan yang sedang membalas */
+  chatMenunggu?: string | null;
+  /** proyek yang terakhir dibuka: "proyek ini" dalam chat */
+  proyekTerakhir?: string;
+}
+
+export interface ChatItem {
+  dari: "kamu" | "dia";
+  teks: string;
+  /** aksi kantor yang benar-benar dijalankan */
+  aksi?: string;
+  proyek?: string[];
+}
+
+const CONTOH_CHAT: Record<string, string> = {
+  sekretaris: "Bikinin 2 proyek Ide Bermanfaat durasi 1 menit dong",
+  penulis: "Ubah hook proyek ini biar lebih bikin penasaran",
+  analis: "Jam berapa biasanya video kita paling rame?",
+  peneliti: "Topik apa yang lagi naik minggu ini?",
+  produser: "Proyek mana yang lagi nunggu aku?",
+};
+
+/** Kotak chat langsung dengan karyawan (Gemini + aksi kantor). */
+function renderChat(id: string, nama: string, s: UiState): string {
+  const isi = s.chat?.[id] ?? [];
+  const menunggu = s.chatMenunggu === id;
+  const aktif = s.proyekTerakhir ? s.projects.get(s.proyekTerakhir) : undefined;
+  const gelembung = (c: ChatItem) =>
+    `<li class="chat-${c.dari}"><span class="chat-teks">${esc(c.teks)}</span>${
+      c.aksi
+        ? `<span class="chat-aksi${c.aksi.startsWith("Gagal") ? " bad" : ""}">⚙ ${esc(c.aksi)}${(c.proyek ?? [])
+            .filter((pid) => s.projects.has(pid))
+            .map((pid) => ` <button class="link" data-action="buka" data-id="${pid}">${esc(judulProyek(s.projects.get(pid)!))}</button>`)
+            .join("")}</span>`
+        : ""
+    }</li>`;
+  return `<section class="card chat">
+    <div class="row-between"><h3>Chat dengan ${esc(nama)}</h3>${isi.length ? `<button class="link" data-action="chat-hapus" data-id="${id}">Bersihkan</button>` : ""}</div>
+    <ul class="chat-list" data-chat-list aria-live="polite">
+      ${isi.length ? isi.map(gelembung).join("") : `<li class="empty">Coba: "${esc(CONTOH_CHAT[id] ?? "Lagi ngerjain apa?")}"</li>`}
+      ${menunggu ? `<li class="chat-dia chat-ketik"><span class="chat-teks">${esc(nama)} sedang mengetik…</span></li>` : ""}
+    </ul>
+    <form id="form-chat" class="chat-form" data-member="${id}">
+      <input name="pesan" autocomplete="off" maxlength="1000" placeholder="Tulis pesan ke ${esc(nama)}…" aria-label="Pesan untuk ${esc(nama)}" ${menunggu ? "disabled" : ""} />
+      <button class="btn btn-sm btn-primary" ${menunggu ? "disabled" : ""}>Kirim</button>
+    </form>
+    ${aktif ? `<p class="hint">"Proyek ini" = ${esc(judulProyek(aktif))}</p>` : ""}
+  </section>`;
 }
 
 export const esc = (s: unknown) =>
@@ -313,6 +363,7 @@ function renderSekretaris(s: UiState): string {
     <p>${esc(SEKRETARIS.tugas)}</p>
     <p class="hint">${tunggu.length ? `Sayang, ada ${tunggu.length} proyek yang nunggu keputusanmu.` : "Agenda kamu aman hari ini. Istirahat juga ya."}</p>
   </section>
+  ${renderChat(SEKRETARIS.id, SEKRETARIS.nama, s)}
   ${bagian("Perlu keputusan Kiyu", tunggu, "Tidak ada.")}
   ${gagal.length ? bagian("Ada kendala", gagal, "") : ""}
   ${bagian("Sedang dikerjakan tim", jalan, "Tim sedang santai.")}
@@ -338,6 +389,7 @@ function renderMember(id: string, s: UiState): string {
     </div>
     <p>${esc(m.tugas)}</p>
   </section>
+  ${renderChat(m.id, m.nama, s)}
   <section class="card">
     <h3>Sedang dipegang</h3>
     ${
