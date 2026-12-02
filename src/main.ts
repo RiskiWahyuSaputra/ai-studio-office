@@ -468,9 +468,10 @@ panel.addEventListener("click", async (ev) => {
       if (!p) return;
       const karakter = [...panel.querySelectorAll<HTMLElement>(".karakter")].map((li) => ({
         nama: li.querySelector<HTMLInputElement>('[data-k="nama"]')!.value,
+        gender: li.querySelector<HTMLSelectElement>('[data-k="gender"]')?.value || undefined,
         deskripsi: li.querySelector<HTMLTextAreaElement>('[data-k="deskripsi"]')!.value,
       }));
-      await run(() => api.patch(p.id, { karakter }), "Karakter disimpan, prompt diperbarui");
+      await run(() => api.patch(p.id, { karakter }), "Karakter disimpan, prompt & suara diperbarui");
       return;
     }
     case "salin-gambar-karakter":
@@ -497,6 +498,19 @@ panel.addEventListener("click", async (ev) => {
       if (p) await run(() => api.patch(p.id, { adegan }), "Prompt disimpan");
       return;
     }
+    case "simpan-produk": {
+      const box = el.closest("[data-edit]")!;
+      if (p) await run(() => api.patch(p.id, { produk: collect(box) }), "Info produk disimpan");
+      return;
+    }
+    case "hapus-foto-produk": {
+      if (p && el.dataset.file) await run(() => api.hapusProduk(p.id, el.dataset.file!), "Aset produk dihapus");
+      return;
+    }
+    case "pakai-produk-semua": {
+      if (p) await run(() => api.pakaiProduk(p.id), "Aset produk dipasang ulang ke adegan produk");
+      return;
+    }
   }
 });
 
@@ -508,10 +522,40 @@ panel.addEventListener("submit", async (ev) => {
     const pesan = String(fd.get("pesan") ?? "").trim();
     if (pesan && !state.chatMenunggu) await kirimChat(form.dataset.member!, pesan);
   } else if (form.id === "form-baru") {
-    const p = await run(() => api.create(String(fd.get("format")), String(fd.get("ide") ?? ""), String(fd.get("gaya") ?? "animasi-2d"), Number(fd.get("rencanaPart") ?? 1), String(fd.get("sumberVisual") ?? "antigravity"), Number(fd.get("durasiTarget") ?? 60)), "Proyek diserahkan ke tim");
+    const format = String(fd.get("format"));
+    const produk =
+      format === "afiliasi"
+        ? {
+            nama: String(fd.get("produkNama") ?? "").trim(),
+            harga: String(fd.get("produkHarga") ?? "").trim() || undefined,
+            keunggulan: String(fd.get("produkKeunggulan") ?? "").trim() || undefined,
+            cta: String(fd.get("produkCta") ?? "").trim() || undefined,
+            link: String(fd.get("produkLink") ?? "").trim() || undefined,
+          }
+        : undefined;
+    const fotoInput = form.querySelector<HTMLInputElement>('input[name="produkFoto"]');
+    const fotoFiles = format === "afiliasi" ? mediaProdukSaja(fotoInput?.files) : [];
+    const p = await run(
+      () =>
+        api.create(
+          format,
+          String(fd.get("ide") ?? ""),
+          String(fd.get("gaya") ?? (format === "afiliasi" ? "komersial" : "animasi-2d")),
+          Number(fd.get("rencanaPart") ?? 1),
+          String(fd.get("sumberVisual") ?? "antigravity"),
+          Number(fd.get("durasiTarget") ?? 60),
+          produk,
+        ),
+      fotoFiles.length ? "Proyek dibuat, mengunggah foto produk..." : "Proyek diserahkan ke tim",
+    );
     if (p) {
-      state.projects.set(p.id, p);
-      setView({ kind: "project", id: p.id });
+      let akhir = p;
+      if (fotoFiles.length) {
+        const up = await unggahProduk(p, fotoFiles);
+        if (up) akhir = up;
+      }
+      state.projects.set(akhir.id, akhir);
+      setView({ kind: "project", id: akhir.id });
     }
   } else if (form.id === "form-statistik") {
     const p = current();
@@ -579,6 +623,20 @@ async function unggahMassal(p: Project, files: File[]) {
   toast(`${r.pasangan.length} klip terpasang. Cek pratinjau tiap adegan; pakai "Tukar" kalau ada yang tertukar.`);
 }
 
+async function unggahProduk(p: Project, files: File[]) {
+  if (!files.length) return toast("Pilih file foto (JPG/PNG/WebP) atau video produk", true);
+  const fd = new FormData();
+  for (const f of files) fd.append("files", f);
+  const zona = panel.querySelector('[data-drop="produk"]');
+  zona?.classList.add("is-busy");
+  const hasil = await run(() => api.uploadProduk(p.id, fd), `${files.length} aset produk asli terunggah`);
+  zona?.classList.remove("is-busy");
+  return hasil;
+}
+
+const mediaProdukSaja = (list: FileList | null | undefined) =>
+  [...(list ?? [])].filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/") || /\.(mp4|mov|webm|mkv|m4v|png|jpe?g|webp)$/i.test(f.name));
+
 const videoSaja = (list: FileList | null | undefined) =>
   [...(list ?? [])].filter((f) => f.type.startsWith("video/") || f.type.startsWith("image/") || /\.(mp4|mov|webm|mkv|m4v|zip|png|jpe?g|webp)$/i.test(f.name) || /zip/.test(f.type));
 
@@ -600,6 +658,10 @@ panel.addEventListener("drop", async (ev) => {
   if (!zona || !p) return;
   ev.preventDefault();
   zona.classList.remove("drag-over");
+  if (zona.dataset.drop === "produk") {
+    await unggahProduk(p, mediaProdukSaja(ev.dataTransfer?.files));
+    return;
+  }
   const files = videoSaja(ev.dataTransfer?.files);
   if (!files.length) return toast("Yang diseret bukan file video", true);
   if (zona.dataset.drop === "klip" && files.length === 1 && !/\.zip$/i.test(files[0].name)) {
@@ -614,7 +676,29 @@ window.addEventListener("drop", (ev) => ev.preventDefault());
 
 panel.addEventListener("change", async (ev) => {
   const input = ev.target as HTMLInputElement;
+  if (input.name === "format" && input.closest("#form-baru")) {
+    const form = input.closest("#form-baru")!;
+    const box = form.querySelector<HTMLElement>("[data-produk-form]");
+    if (box) box.hidden = input.value !== "afiliasi";
+    // sarankan gaya 2D Cerah (Produk) otomatis saat memilih format Afiliasi
+    const gayaTarget = input.value === "afiliasi" ? "komersial" : "animasi-2d";
+    const radioGaya = form.querySelector<HTMLInputElement>(`input[name="gaya"][value="${gayaTarget}"]`);
+    if (radioGaya) radioGaya.checked = true;
+    return;
+  }
   const p = current();
+  if (p && input.dataset.upload === "produk") {
+    await unggahProduk(p, mediaProdukSaja(input.files));
+    input.value = "";
+    return;
+  }
+  if (p && input.dataset.actionChange === "pilih-foto-produk") {
+    await run(
+      () => api.pakaiProduk(p.id, { no: Number(input.dataset.no), file: input.value }),
+      input.value ? `Foto produk dipasang ke adegan ${input.dataset.no}` : `Media adegan ${input.dataset.no} dilepas`,
+    );
+    return;
+  }
   if (p && input.dataset.upload === "semua") {
     await unggahMassal(p, videoSaja(input.files));
     input.value = "";

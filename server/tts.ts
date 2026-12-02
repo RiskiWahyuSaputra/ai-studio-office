@@ -9,7 +9,7 @@ import path from "node:path";
 import { GeminiSibuk } from "./ai.ts";
 import { catatTts } from "./pemakaian.ts";
 import { ukurKata } from "./ukur.ts";
-import { FORMATS, type Format } from "../src/shared/types.ts";
+import { FORMATS, type Format, type Gender } from "../src/shared/types.ts";
 
 const DEFAULT_TTS = "gemini-2.5-flash-preview-tts,gemini-3.1-flash-tts-preview,gemini-3.8-flash-tts";
 const ttsModels = () =>
@@ -20,7 +20,14 @@ const ttsModels = () =>
 
 export const ARAHAN = (f: Format) => FORMATS[f].arahanTts;
 
-export const suaraBawaan = (f: Format) => FORMATS[f].suara;
+export const suaraBawaan = (f: Format, gender?: Gender | null) => {
+  if (gender === "wanita") {
+    if (f === "cerita-horor") return "Aoede";
+    if (f === "pov-sejarah") return "Sulafat";
+    return "Laomedeia";
+  }
+  return FORMATS[f].suara;
+};
 
 /** Kunci khusus suara (boleh dari akun Google lain, kuotanya terpisah); kalau kosong, pakai kunci utama. */
 export const kunciTts = () => process.env.GEMINI_TTS_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim();

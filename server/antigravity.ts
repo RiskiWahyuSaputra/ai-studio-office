@@ -47,6 +47,8 @@ export interface AdeganAgy {
   durasiFrame: number;
   teks: string;
   visual: string;
+  /** true = adegan showcase produk asli (WAJIB tampilkan foto/video produk asli, jangan digambar ulang pakai SVG) */
+  pakaiProduk?: boolean;
   /** arahan visual rinci dari sutradara (penanda {{Nama}} = tokoh di lembar karakter) */
   arahan?: string;
   kata: KataWaktu[];
@@ -89,7 +91,20 @@ export async function videoAntigravity(o: OpsiAgy): Promise<{ file: string; dura
       ? `\n\nCatatan: di src/ sudah ada file dari percobaan sebelumnya yang terhenti (${sisa.join(", ")}). Periksa dan pakai ulang yang sudah benar, lengkapi yang kurang, lalu tulis src/Video.tsx.`
       : "";
     await agy(dir, promptRancang(o) + lanjutan, o.onStatus, true);
-    if ((await fs.readFile(videoTsx, "utf8")).includes(PENANDA_KOSONG)) throw new Error("Antigravity tidak menulis src/Video.tsx");
+    if ((await fs.readFile(videoTsx, "utf8")).includes(PENANDA_KOSONG)) {
+      o.onStatus?.("Antigravity belum menulis src/Video.tsx, mencoba ulang dengan Gemini...");
+      await jalankanAgy(
+        dir,
+        `${promptRancang(o)}${lanjutan}\n\nPENTING: percobaan sebelumnya selesai tanpa mengubah src/Video.tsx. Langsung tulis implementasi lengkap di src/Video.tsx sekarang.`,
+        o.onStatus,
+        true,
+        MODEL_CADANGAN,
+      );
+    }
+    if ((await fs.readFile(videoTsx, "utf8")).includes(PENANDA_KOSONG)) {
+      const logAkhir = (await fs.readFile(path.join(dir, "agy-terakhir.log"), "utf8").catch(() => "")).trim().slice(-240);
+      throw new Error(`Antigravity tidak menulis src/Video.tsx${logAkhir ? ` (${logAkhir})` : ""}`);
+    }
   }
 
   // render ulang hanya kalau kode atau data berubah sejak render terakhir
@@ -179,6 +194,7 @@ async function siapkanFolder(dir: string, o: OpsiAgy): Promise<{ berubah: boolea
       narasi: narasi ? { file: narasi, mulaiDetikDalamAdegan: a.mulaiNarasi } : null,
       teks: a.teks,
       visual: a.visual,
+      pakaiProduk: Boolean(a.pakaiProduk),
       arahan: a.arahan ? a.arahan.replace(/\{\{\s*([^}]+?)\s*\}\}/g, "$1") : null,
       kata: a.kata,
       gerakSaran: a.gerak,
@@ -187,10 +203,30 @@ async function siapkanFolder(dir: string, o: OpsiAgy): Promise<{ berubah: boolea
   }
   if (o.latar) await salin(o.latar.file, "latar.wav");
 
+  const fotoProduk: string[] = [];
+  if (o.p.format === "afiliasi" && o.p.produk?.foto?.length) {
+    for (const [idx, f] of o.p.produk.foto.entries()) {
+      const asal = path.join(o.dirProyek, path.basename(f));
+      if (!existsSync(asal)) continue;
+      const nama = `produk-${idx + 1}${path.extname(f).toLowerCase() || ".jpg"}`;
+      await salin(asal, nama);
+      fotoProduk.push(nama);
+    }
+  }
+
   const data = {
     judul: o.judul,
     label: o.label,
     format: FORMATS[o.p.format].nama,
+    produk: o.p.format === "afiliasi" && o.p.produk
+      ? {
+          nama: o.p.produk.nama,
+          harga: o.p.produk.harga ?? "",
+          keunggulan: o.p.produk.keunggulan ?? "",
+          cta: o.p.produk.cta ?? "",
+          foto: fotoProduk,
+        }
+      : null,
     fps: o.fps,
     width: 1080,
     height: 1920,
@@ -204,7 +240,7 @@ async function siapkanFolder(dir: string, o: OpsiAgy): Promise<{ berubah: boolea
   const lama = await fs.readFile(fileData, "utf8").catch(() => "");
   // rancangan hanya perlu dibuat ulang kalau STRUKTUR video berubah (jumlah adegan, aset, teks, judul).
   // Ganti suara narasi atau waktu kata cukup render ulang: kodenya membaca semua angka dari DATA.
-  const struktur = sha(JSON.stringify({ judul: o.judul, label: o.label, adegan: adegan.map((a) => [a.no, a.media, a.jenis, a.teks, a.visual]) }));
+  const struktur = sha(JSON.stringify({ judul: o.judul, label: o.label, produk: data.produk, adegan: adegan.map((a) => [a.no, a.media, a.jenis, a.pakaiProduk, a.teks, a.visual]) }));
   const fileStruktur = path.join(dir, ".struktur");
   const strukturLama = await fs.readFile(fileStruktur, "utf8").catch(() => "");
   const berubah = strukturLama ? strukturLama !== struktur : lama !== "" && lama !== isiData;
@@ -238,17 +274,22 @@ function brief(o: OpsiAgy, totalFrame: number): string {
   const f = FORMATS[o.p.format];
   const kode = o.adegan.some((a) => !a.media);
   const n = o.p.naskah;
-  return `# Brief video PovQ: ${o.judul}${o.label ? ` (${o.label})` : ""}
+  const judulBrief = o.judul || n?.judulKerja || o.p.produk?.nama || o.p.ide || f.nama;
+  return `# Brief video PovQ: ${judulBrief}${o.label ? ` (${o.label})` : ""}
 
 Kanal: **PovQ** (TikTok, YouTube Shorts, Instagram Reels). Format: **${f.nama}**. Bahasa: Indonesia.
 
 ## Cerita
-- Judul: ${o.judul}
+- Judul: ${judulBrief}
 ${n ? `- Hook: ${n.hook}\n- Ajakan akhir: ${n.cta}` : ""}
 
-${o.p.karakter?.length ? `## Tokoh (desain harus SAMA di semua adegan)\n${o.p.karakter.map((k) => `- **${k.nama}**: ${k.deskripsi}`).join("\n")}\n` : ""}
+${o.p.format === "afiliasi" && o.p.produk ? `## Produk Afiliasi (WAJIB pakai foto/video produk asli)
+- Nama produk: **${o.p.produk.nama}**
+${o.p.produk.harga ? `- Harga: ${o.p.produk.harga}\n` : ""}${o.p.produk.keunggulan ? `- Keunggulan: ${o.p.produk.keunggulan}\n` : ""}${o.p.produk.cta ? `- CTA: ${o.p.produk.cta}\n` : ""}- Aset produk asli tersedia di \`DATA.produk.foto\` dan di \`DATA.adegan[i].media\` untuk setiap adegan bertanda \`pakaiProduk: true\`.
+
+` : ""}${o.p.karakter?.length ? `## Tokoh (desain harus SAMA di semua adegan)\n${o.p.karakter.map((k) => `- **${k.nama}**: ${k.deskripsi}`).join("\n")}\n` : ""}
 ## Adegan (lihat src/data.ts untuk angka persisnya)
-${o.adegan.map((a, i) => `${i + 1}. ${a.visual}${a.media ? "" : " _(tanpa aset: gambar dengan kode)_"}\n   Narasi: "${a.teks}"`).join("\n")}
+${o.adegan.map((a, i) => `${i + 1}. ${a.visual}${a.pakaiProduk ? " _(PRODUK ASLI: pakai media foto/video asli, jangan digambar SVG)_" : a.media ? "" : " _(tanpa aset: gambar dengan kode)_"}\n   Narasi: "${a.teks}"`).join("\n")}
 
 ## Aturan teknis (wajib)
 - Komposisi sudah dibuat: id \`${ID_KOMPOSISI}\`, 1080x1920, ${o.fps} fps, **${totalFrame} frame**. Tulis komponen \`Video\` di \`src/Video.tsx\` (boleh menambah file lain di \`src/\`).
@@ -263,7 +304,7 @@ ${kode ? `- Adegan dengan \`media: null\` (jenis \`"kode"\`) TIDAK punya gambar/
 ## Gaya PovQ
 ${o.subtitle ? "- Subtitle karaoke besar di bawah tengah (di atas 300px terbawah, aman dari UI TikTok), font tebal (mis. Montserrat 800), kata yang sedang diucapkan disorot. Pastikan ada jarak antar kata (mis. flex dengan `gap`), termasuk di sebelah kata yang disorot, jangan sampai kata menempel. Waktu kata ada di `kata` (detik relatif awal adegan).\n" : ""}- Watermark kecil \`PovQ\` di pojok kanan atas.
 ${o.label ? `- Tampilkan kartu judul singkat di awal: "${o.judul}" + "${o.label}".\n` : ""}${kode ? `- **Visual dibuat sepenuhnya dengan kode** (tanpa Google Flow / AI gambar). Bangun tiap adegan sebagai ilustrasi vektor berlapis: SVG/div untuk langit, bangunan, jalan, pepohonan, kendaraan, siluet tokoh, dengan gradien, cahaya (lampu, senter, bulan), bayangan, kabut, dan partikel. Gunakan parallax antar lapisan supaya terasa sinematik. Buat tokoh sebagai komponen SVG yang dipakai ulang supaya desainnya konsisten di semua adegan. Kualitas setara video motion graphics premium, bukan slide statis: setiap adegan harus ada gerak.\n` : ""}- Gerak kamera halus pada gambar diam (zoom/geser, Ken Burns), transisi antar adegan.
-${o.p.format === "ide-bermanfaat" ? "- Gaya TUTORIAL / IDE BERMANFAAT: cerah, hangat, dan rapi. Kartu daftar alat & bahan (dengan perkiraan harga) yang muncul satu per satu, langkah bernomor besar (LANGKAH 1, 2, 3) yang mengikuti narasi, diagram cara kerja dari SVG (panah siklus, mis. kotoran lele → pupuk → akar kangkung → air bersih), perbandingan sebelum–sesudah, dan linimasa sampai hasil/panen. Objek digambar jelas dan mudah dikenali (ember, botol, tanaman, ikan). Kartu judul & watermark bergaya cerah. Tanpa efek horor.\n" : ""}${o.p.format === "ide-bermanfaat" ? "" : o.p.format === "cerita-horor" ? "- Suasana HOROR: vignette gelap, grain, lampu berkedip, kabut, warna dingin kebiruan/hijau, sedikit guncangan kamera di momen kaget, jumpscare ringan di klimaks (tanpa gore). Boleh overlay ala CCTV/VHS bila cocok." : "- Suasana hangat dan hidup sesuai format, teks yang enak dibaca."}
+${o.p.format === "afiliasi" ? "- Gaya AFILIASI PRODUK (HYBRID E-COMMERCE PREMIUM): cerah, bersih, modern, dan terpercaya (palet krem/putih hangat dengan aksen kuning/oranye segar, TANPA efek horor). **ATURAN ANTI-HALUSINASI:** untuk adegan `pakaiProduk: true`, WAJIB tampilkan foto/video produk asli lewat `<Img>`/`<Video>` (`staticFile(...)`) — JANGAN pernah menggambar ulang wujud produk dengan SVG! Tampilkan foto produk asli dengan `objectFit: \"contain\"` di dalam kartu showcase studio yang rapi (latar belakang gradien bersih atau versi blur lembut dari fotonya, sudut membulat, bayangan lembut) agar foto produk 1:1 marketplace TIDAK terpotong pinggirannya. Tambahkan badge harga (jika ada di `DATA.produk.harga`), kartu poin keunggulan pop-up yang muncul mengikuti narasi, gerak zoom/melayang halus, dan tombol/panah CTA di adegan akhir (mis. `DATA.produk.cta` / \"Cek Keranjang Kuning 👇\") di atas area subtitle. Adegan `pakaiProduk: false` (hook masalah & reaksi) digambar sebagai ilustrasi 2D modern yang cerah & ekspresif.\n" : ""}${o.p.format === "ide-bermanfaat" ? "- Gaya TUTORIAL / IDE BERMANFAAT: cerah, hangat, dan rapi. Kartu daftar alat & bahan (dengan perkiraan harga) yang muncul satu per satu, langkah bernomor besar (LANGKAH 1, 2, 3) yang mengikuti narasi, diagram cara kerja dari SVG (panah siklus, mis. kotoran lele → pupuk → akar kangkung → air bersih), perbandingan sebelum–sesudah, dan linimasa sampai hasil/panen. Objek digambar jelas dan mudah dikenali (ember, botol, tanaman, ikan). Kartu judul & watermark bergaya cerah. Tanpa efek horor.\n" : ""}${o.p.format === "ide-bermanfaat" || o.p.format === "afiliasi" ? "" : o.p.format === "cerita-horor" ? "- Suasana HOROR: vignette gelap, grain, lampu berkedip, kabut, warna dingin kebiruan/hijau, sedikit guncangan kamera di momen kaget, jumpscare ringan di klimaks (tanpa gore). Boleh overlay ala CCTV/VHS bila cocok." : "- Suasana hangat dan hidup sesuai format, teks yang enak dibaca."}
 - Pakai skill Remotion yang tersedia untuk praktik terbaik.
 `;
 }
@@ -301,22 +342,24 @@ function jalankanAgy(dir: string, prompt: string, onStatus?: (pesan: string) => 
     });
     ps.on("close", (code) => {
       clearInterval(detak);
-      let hasil: { status?: string; response?: string; usage?: { total_tokens?: number } } | null = null;
+      let hasil: { status?: string; finished_reason?: string; error?: string; response?: string; usage?: { total_tokens?: number } } | null = null;
       try {
         hasil = JSON.parse(out.slice(out.indexOf("{")));
       } catch {
         /* bukan JSON (mis. error sebelum mulai) */
       }
-      fs.writeFile(path.join(dir, "agy-terakhir.log"), hasil?.response ?? out).catch(() => {});
-      catatAgy(hasil?.usage?.total_tokens ?? 0, rancanganBaru && code === 0);
+      const isiLog = hasil?.response?.trim() ? hasil.response : out;
+      fs.writeFile(path.join(dir, "agy-terakhir.log"), isiLog).catch(() => {});
+      const gagal = Boolean(hasil?.error) || hasil?.finished_reason === "error" || (hasil?.status !== undefined && hasil.status !== "SUCCESS");
+      catatAgy(hasil?.usage?.total_tokens ?? 0, rancanganBaru && code === 0 && !gagal);
       segarkanKuotaAgy();
-      if (code === 0 && (!hasil || hasil.status === undefined || hasil.status === "SUCCESS")) return resolve();
-      const pesan = hasil?.response ?? out;
       if (pesanKuota(out)) {
         catatGalatKuotaAgy(out.slice(-300));
         return reject(new KuotaAgyHabis(`Kuota Antigravity${model ? ` (${model})` : ""} habis: ${out.slice(-200)}`));
       }
-      reject(new Error(`agy berhenti (kode ${code}${hasil?.status ? `, ${hasil.status}` : ""}): ${pesan.slice(-300)}`));
+      if (code === 0 && !gagal) return resolve();
+      const pesan = hasil?.error || hasil?.response || out;
+      reject(new Error(`agy berhenti (kode ${code}${hasil?.finished_reason ? `, ${hasil.finished_reason}` : hasil?.status ? `, ${hasil.status}` : ""}): ${pesan.slice(-300)}`));
     });
   });
 }

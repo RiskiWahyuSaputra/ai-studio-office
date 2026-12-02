@@ -5,7 +5,8 @@ import * as agen from "./agents.ts";
 import * as editor from "./editor.ts";
 import { rakit } from "./rakit.ts";
 import { gambarOtomatis, mulaiGambar } from "./gambar.ts";
-import { narasiLokal, voxcpmTersedia } from "./voxcpm.ts";
+import { bawaanLokal, narasiLokal, voxcpmTersedia } from "./voxcpm.ts";
+import { deteksiGenderProyek } from "../src/shared/karakter.ts";
 import type { Adegan, Project } from "../src/shared/types.ts";
 import type { KataWaktu } from "../src/shared/video.ts";
 import { activity } from "./events.ts";
@@ -32,16 +33,45 @@ registerStage("naskah", {
   },
 });
 
+/**
+ * Pasangkan foto/video produk asli secara bergiliran ke adegan showcase (`pakaiProduk: true`)
+ * agar AI tidak halusinasi menggambar wujud produk.
+ */
+export function pasangFotoProduk(p: Project, timpa = false): number {
+  const foto = p.produk?.foto?.filter(Boolean) ?? [];
+  if (!foto.length || !p.adegan?.length) return 0;
+  let i = 0;
+  let dipasang = 0;
+  for (const a of p.adegan) {
+    if (!a.pakaiProduk) continue;
+    if (!timpa && a.klip) {
+      i++;
+      continue;
+    }
+    a.klip = foto[i % foto.length];
+    i++;
+    dipasang++;
+  }
+  return dipasang;
+}
+
 registerStage("storyboard", {
   status: "Bikin prompt Veo...",
   async run(p) {
     const { adegan, karakter } = await agen.storyboard(p, getSettings());
+    const gender = deteksiGenderProyek({ karakter: karakter ?? p.karakter, adegan });
     return {
       apply: (x) => {
         x.adegan = adegan;
         if (karakter) x.karakter = karakter;
+        pasangFotoProduk(x);
+        // sesuaikan suara narasi otomatis dengan jenis kelamin karakter utama (bila belum dipilih manual)
+        if (gender) {
+          if (!x.suaraLokal) x.suaraLokal = bawaanLokal(x.format, gender);
+          if (!x.suara) x.suara = tts.suaraBawaan(x.format, gender);
+        }
       },
-      pesan: `${adegan.length} adegan + prompt siap${karakter ? `, ${karakter.length} karakter tetap` : ""}`,
+      pesan: `${adegan.length} adegan + prompt siap${karakter ? `, ${karakter.length} karakter tetap` : ""}${gender ? `, suara ${gender === "wanita" ? "wanita" : "pria"}` : ""}${p.produk?.foto?.length ? `, foto produk asli terpasang` : ""}`,
     };
   },
 });
@@ -51,18 +81,36 @@ registerStage("render", {
   async run(p) {
     mulaiNarasiAwal(p);
     if (p.sumberVisual === "antigravity") {
-      return { apply: () => {}, pesan: `${p.adegan?.length ?? 0} adegan diteruskan ke Nanda: seluruh visual dirancang Antigravity, tanpa Flow` };
+      const kurangProduk = p.format === "afiliasi" ? (p.adegan ?? []).filter((a) => a.pakaiProduk && !a.klip) : [];
+      if (kurangProduk.length) {
+        return {
+          apply: () => {},
+          pesan: `Unggah minimal 1 foto/video produk asli di bagian Produk Afiliasi untuk adegan ${kurangProduk.map((a) => a.no).join(", ")} supaya wujud produk 100% asli (tidak halusinasi AI).`,
+          tunggu: true,
+        };
+      }
+      return {
+        apply: () => {},
+        pesan:
+          p.format === "afiliasi"
+            ? `${p.adegan?.length ?? 0} adegan diteruskan ke Nanda (foto produk asli + animasi Antigravity)`
+            : `${p.adegan?.length ?? 0} adegan diteruskan ke Nanda: seluruh visual dirancang Antigravity, tanpa Flow`,
+      };
     }
     if (p.sumberVisual === "ilustrasi") {
       const n = p.adegan?.length ?? 0;
+      const nProduk = (p.adegan ?? []).filter((a) => a.pakaiProduk && !a.klip).length;
+      const nAi = (p.adegan ?? []).filter((a) => !a.pakaiProduk && !a.klip).length;
       const otomatis = gambarOtomatis();
       return {
         apply: () => {},
         pesan: otomatis
-          ? `Bayu menggambar ${n} adegan otomatis (sekitar ${Math.ceil((n * 50) / 60)} menit). Gambar bisa diganti manual kapan saja.`
-          : `Buat ${n} gambar di aplikasi Gemini lalu seret ke panel.`,
+          ? nProduk
+            ? `Bayu menggambar ${nAi} adegan non-produk otomatis. Unggah foto produk asli untuk ${nProduk} adegan produk di bagian Produk Afiliasi agar tidak halusinasi.`
+            : `Bayu menggambar ${nAi || n} adegan otomatis (sekitar ${Math.ceil(((nAi || n) * 50) / 60)} menit). Gambar bisa diganti manual kapan saja.`
+          : `Buat gambar adegan di aplikasi Gemini lalu seret ke panel${nProduk ? ` (+ unggah foto produk asli untuk ${nProduk} adegan produk)` : ""}.`,
         tunggu: true,
-        sesudah: otomatis ? async () => mulaiGambar(p.id) : undefined,
+        sesudah: otomatis && nAi > 0 ? async () => mulaiGambar(p.id) : undefined,
       };
     }
     const s = getSettings();
@@ -81,7 +129,13 @@ registerStage("render", {
     };
   },
   siap: (p) => {
-    if (p.sumberVisual === "antigravity") return null;
+    if (p.sumberVisual === "antigravity") {
+      if (p.format === "afiliasi") {
+        const kurangProduk = (p.adegan ?? []).filter((a) => a.pakaiProduk && !a.klip).map((a) => a.no);
+        if (kurangProduk.length) return `Unggah foto/video produk asli di bagian Produk Afiliasi dulu (adegan ${kurangProduk.join(", ")} belum terisi)`;
+      }
+      return null;
+    }
     const kurang = (p.adegan ?? []).filter((a) => !a.klip).map((a) => a.no);
     return kurang.length ? `${p.sumberVisual === "ilustrasi" ? "Gambar" : "Klip"} adegan ${kurang.join(", ")} belum diunggah` : null;
   },
@@ -115,7 +169,7 @@ async function narasiAdegan(
     return { files, kata, acuan: h.acuan };
   }
   const dir = editor.projectDir(p.id);
-  const suara = p.suara ?? tts.suaraBawaan(p.format);
+  const suara = p.suara ?? tts.suaraBawaan(p.format, deteksiGenderProyek(p));
   let model = modelAwal;
   const files: string[][] = [];
   for (const g of kelompok) {

@@ -152,8 +152,24 @@ const IDE: Bank[] = [
   },
 ];
 
+const AFILIASI: Bank[] = [
+  {
+    topik: "Kotak organizer kabel meja kerja",
+    sudut: "Meja kerja berantakan gara-gara kabel? Alat simpel ini bikin langsung rapi",
+    fakta: [
+      "Kabel charger dan stop kontak yang menumpuk bikin meja terlihat sempit dan gampang berdebu.",
+      "Kotak organizer kabel menyembunyikan stop kontak dan merapikan jalur kabel dalam satu wadah bersih.",
+      "Bagian atasnya bisa sekalian jadi tatakan HP atau adaptor saat mengecas.",
+      "Harganya ramah di kantong dan cocok untuk meja belajar, meja kerja, maupun kamar kos.",
+    ],
+    kataKunci: ["organizer kabel", "racun tiktok", "meja rapi", "afiliasi"],
+    latar: "meja kerja modern yang terang dan bersih dengan pencahayaan siang hangat",
+    tokoh: "pria dewasa ramah berusia 27 tahun memakai kaos krem rapi",
+  },
+];
+
 function pilih(format: Format, ide: string): Bank {
-  const bank = format === "ide-bermanfaat" ? IDE : format === "pov-sejarah" ? SEJARAH : format === "vlog-hewan" ? HEWAN : HOROR;
+  const bank = format === "afiliasi" ? AFILIASI : format === "ide-bermanfaat" ? IDE : format === "pov-sejarah" ? SEJARAH : format === "vlog-hewan" ? HEWAN : HOROR;
   const q = ide.toLowerCase();
   const cocok = bank.find((b) => q && (b.topik.toLowerCase().includes(q) || b.kataKunci.some((k) => q.includes(k))));
   if (cocok) return cocok;
@@ -162,7 +178,9 @@ function pilih(format: Format, ide: string): Bank {
       ...bank[0],
       topik: ide.trim(),
       sudut:
-        format === "ide-bermanfaat"
+        format === "afiliasi"
+          ? `Rekomendasi praktis: ${ide.trim()}`
+          : format === "ide-bermanfaat"
           ? `Ide praktis: ${ide.trim()}`
           : format === "pov-sejarah"
           ? `POV: kamu hidup di masa ${ide.trim()}`
@@ -170,15 +188,19 @@ function pilih(format: Format, ide: string): Bank {
             ? `Vlog hewan: ${ide.trim()}`
             : `Kisah seram: ${ide.trim()}`,
       fakta: ["(Isi fakta ini setelah riset manual — mode templat tidak bisa mencari data.)"],
-      kataKunci: [ide.trim().toLowerCase(), format === "pov-sejarah" ? "pov sejarah" : format === "vlog-hewan" ? "vlog hewan" : "cerita horor"],
+      kataKunci: [ide.trim().toLowerCase(), format === "afiliasi" ? "rekomendasi produk" : format === "ide-bermanfaat" ? "ide bermanfaat" : format === "pov-sejarah" ? "pov sejarah" : format === "vlog-hewan" ? "vlog hewan" : "cerita horor"],
       latar:
-        format === "pov-sejarah"
+        format === "afiliasi" || format === "ide-bermanfaat"
+          ? `ruang bersih dan terang bergaya modern untuk menampilkan "${ide.trim()}"`
+          : format === "pov-sejarah"
           ? `latar Indonesia yang akurat secara sejarah tentang "${ide.trim()}", pakaian dan bangunan sesuai zamannya`
           : format === "vlog-hewan"
             ? `suasana sehari-hari di Indonesia yang berkaitan dengan "${ide.trim()}"`
             : `suasana malam yang sepi dan berkabut di Indonesia, berkaitan dengan "${ide.trim()}"`,
       tokoh:
-        format === "pov-sejarah"
+        format === "afiliasi" || format === "ide-bermanfaat"
+          ? "presenter dewasa ramah berusia 27 tahun berpakaian kasual rapi"
+          : format === "pov-sejarah"
           ? "warga biasa dewasa dari masa itu, berusia 30-an"
           : format === "vlog-hewan"
             ? "tokoh hewan yang ekspresif dan lucu"
@@ -194,7 +216,9 @@ export function risetTemplat(format: Format, ide: string): Riset {
     topik: b.topik,
     sudut: b.sudut,
     alasan:
-      format === "ide-bermanfaat"
+      format === "afiliasi"
+        ? "Video rekomendasi yang dibuka dari masalah sehari-hari lalu menunjukkan wujud produk asli punya klik produk lebih tinggi."
+        : format === "ide-bermanfaat"
         ? "Ide praktis yang bisa langsung dicoba sering disimpan dan dibagikan, dua sinyal kuat untuk algoritma."
         : format === "pov-sejarah"
         ? "Format POV membuat penonton merasa ikut hadir, cocok untuk retensi Shorts dan TikTok."
@@ -233,6 +257,14 @@ export function naskahTemplat(format: Format, r: Riset, seri?: Seri): Naskah {
         "Dan saat lampu berkedip, sosok itu sudah tidak ada di sana.",
       ].join("\n"),
       cta: "Kalian pernah ngalamin yang kayak gini? Ceritain di komentar. Part 2 menyusul.",
+    };
+  }
+  if (format === "afiliasi") {
+    return {
+      judulKerja: r.sudut,
+      hook: `${r.sudut}.`,
+      narasi: [r.fakta[0], r.fakta[1], r.fakta[2], r.fakta[3] ?? "Praktis dipakai setiap hari dan harganya ramah di kantong."].filter(Boolean).join("\n"),
+      cta: "Kalau butuh juga, langsung cek keranjang kuning di kiri bawah sebelum stoknya habis!",
     };
   }
   if (format === "ide-bermanfaat") {
@@ -288,22 +320,30 @@ export function adeganTemplat(
   const b = pilih(format, ide);
   const baris = [n.hook, ...n.narasi.split("\n"), n.cta].filter((s) => s.trim());
   const gaya =
-    format === "pov-sejarah"
+    format === "afiliasi" || format === "ide-bermanfaat"
+      ? `suasana cerah, bersih, dan modern seperti video iklan/tutorial, ${g.prompt}`
+      : format === "pov-sejarah"
       ? `sudut pandang orang pertama (POV), ${g.prompt}`
       : format === "vlog-hewan"
         ? `gaya vlog, hewan bicara ke kamera, waktu komedi yang pas, ${g.prompt}`
         : `suasana horor yang mencekam, cahaya redup, kabut, bayangan panjang, sosok misterius hanya terlihat samar dari kejauhan, tanpa darah atau kekerasan, ${g.prompt}`;
-  return baris.slice(0, 7).map((teks, i) => ({
-    no: i + 1,
-    durasi: durasiKlip,
-    visual: i === 0 ? `Pembuka: ${b.sudut}` : `Adegan ${i + 1} di latar ${b.topik}`,
-    narasi: teks,
-    prompt:
-      `${g.kepala}. ${b.latar}. ${i === 0 ? "Adegan pembuka" : "Adegan " + (i + 1)}: ${b.tokoh}` +
-      (narasiTts
-        ? `${format === "vlog-hewan" ? " bicara ke kamera dengan gerak mulut yang ekspresif" : ""}. ${gaya}. Tanpa dialog, tanpa ucapan, tanpa suara narator, hanya efek suara latar. Tanpa teks, tanpa subtitle, tanpa watermark.`
-        : `${format === "vlog-hewan" ? ` berkata: "${teks}"` : `, sementara narator berkata ${format === "cerita-horor" ? "pelan dan mencekam" : "dengan tenang"}: "${teks}"`}. ${gaya}. Tanpa teks, tanpa subtitle, tanpa watermark.`),
-  }));
+  const potongan = baris.slice(0, 7);
+  return potongan.map((teks, i) => {
+    const pakaiProduk = format === "afiliasi" ? i >= 2 || i === potongan.length - 1 : undefined;
+    return {
+      no: i + 1,
+      durasi: durasiKlip,
+      pakaiProduk,
+      visual: pakaiProduk ? `Showcase produk asli: ${b.topik}` : i === 0 ? `Pembuka: ${b.sudut}` : `Adegan ${i + 1} di latar ${b.topik}`,
+      narasi: teks,
+      prompt: pakaiProduk
+        ? `Tampilkan foto/video produk asli "${b.topik}" dalam bingkai kartu studio cerah yang bersih, animasi zoom halus dengan callout keunggulan sesuai narasi.`
+        : `${g.kepala}. ${b.latar}. ${i === 0 ? "Adegan pembuka" : "Adegan " + (i + 1)}: ${b.tokoh}` +
+          (narasiTts
+            ? `${format === "vlog-hewan" ? " bicara ke kamera dengan gerak mulut yang ekspresif" : ""}. ${gaya}. Tanpa dialog, tanpa ucapan, tanpa suara narator, hanya efek suara latar. Tanpa teks, tanpa subtitle, tanpa watermark.`
+            : `${format === "vlog-hewan" ? ` berkata: "${teks}"` : `, sementara narator berkata ${format === "cerita-horor" ? "pelan dan mencekam" : "dengan tenang"}: "${teks}"`}. ${gaya}. Tanpa teks, tanpa subtitle, tanpa watermark.`),
+    };
+  });
 }
 
 export function paketTemplat(n: Naskah, r: Riset): PaketUnggah {

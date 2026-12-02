@@ -1,5 +1,6 @@
 import { Router } from "express";
 import fs from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { projectDir } from "../editor.ts";
 import { ROOT } from "../paths.ts";
@@ -9,8 +10,8 @@ import { elevenTersedia } from "../elevenlabs.ts";
 import { infoKuota } from "../pemakaian.ts";
 import { agyTersedia, resetRancangan } from "../antigravity.ts";
 import { mulaiGambar } from "../gambar.ts";
-import { FORMATS, GAYA, type Format, type Gaya, type Karakter } from "../../src/shared/types.ts";
-import { terapkanKarakter } from "../../src/shared/karakter.ts";
+import { FORMATS, GAYA, type Format, type Gaya, type Karakter, type ProdukAfiliasi } from "../../src/shared/types.ts";
+import { deteksiGenderProyek, deteksiGenderTeks, terapkanKarakter } from "../../src/shared/karakter.ts";
 import { ekstrakKarakter, komentarTersemat, rangkumPart, rapikanKomentar } from "../agents.ts";
 import {
   createLanjutan,
@@ -35,25 +36,52 @@ export const projects = Router();
 projects.get("/events", (_req, res) => subscribe(res));
 
 projects.get("/state", async (_req, res) => {
-  res.json({ projects: listProjects(), settings: getSettings(), ai: namaModel(), platform: await platformStatus(), suara: SUARA, suaraLokal: SUARA_LOKAL.filter((v) => !v.eleven || elevenTersedia()), voxcpm: voxcpmTersedia(), agy: agyTersedia(), eleven: elevenTersedia(), bawaanLokal: Object.fromEntries(Object.keys(FORMATS).map((f) => [f, bawaanLokal(f as Format)])) });
+  res.json({
+    projects: listProjects(),
+    settings: getSettings(),
+    ai: namaModel(),
+    platform: await platformStatus(),
+    suara: SUARA,
+    suaraLokal: SUARA_LOKAL.filter((v) => !v.eleven || elevenTersedia()),
+    voxcpm: voxcpmTersedia(),
+    agy: agyTersedia(),
+    eleven: elevenTersedia(),
+    bawaanLokal: Object.fromEntries(Object.keys(FORMATS).map((f) => [f, bawaanLokal(f as Format, "pria")])),
+    bawaanLokalWanita: Object.fromEntries(Object.keys(FORMATS).map((f) => [f, bawaanLokal(f as Format, "wanita")])),
+  });
 });
 
 projects.get("/kuota", async (_req, res) => {
   res.json(await infoKuota(agyTersedia(), kunciTts()));
 });
 
+function rapikanProduk(raw: unknown): ProdukAfiliasi | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const o = raw as Record<string, unknown>;
+  const str = (k: string, max: number) => (typeof o[k] === "string" ? o[k].trim().slice(0, max) : "");
+  const nama = str("nama", 160);
+  const harga = str("harga", 80) || undefined;
+  const keunggulan = str("keunggulan", 1000) || undefined;
+  const cta = str("cta", 160) || undefined;
+  const link = str("link", 500) || undefined;
+  if (!nama && !harga && !keunggulan && !cta && !link) return undefined;
+  return { nama, harga, keunggulan, cta, link };
+}
+
 projects.post("/projects", async (req, res) => {
   const format = req.body?.format as Format;
   if (!(format in FORMATS)) return void res.status(400).json({ error: "Format tidak dikenal" });
   const ide = String(req.body?.ide ?? "").slice(0, 500);
-  const gaya: Gaya = req.body?.gaya in GAYA ? req.body.gaya : "animasi-2d";
+  const gayaBawaan: Gaya = format === "afiliasi" ? "komersial" : "animasi-2d";
+  const gaya: Gaya = req.body?.gaya in GAYA ? req.body.gaya : gayaBawaan;
   const rencanaPart = Math.min(5, Math.max(1, Math.floor(Number(req.body?.rencanaPart) || 1)));
   const sumber = (["antigravity", "ilustrasi", "flow"] as const).find((x) => x === req.body?.sumberVisual) ?? "antigravity";
   const durasi = Number(req.body?.durasiTarget);
   const durasiTarget = [90, 120, 180].includes(durasi) ? durasi : undefined;
-  const p = await createProject(format, ide, gaya, rencanaPart, sumber, durasiTarget);
+  const produk = format === "afiliasi" ? rapikanProduk(req.body?.produk) : undefined;
+  const p = await createProject(format, ide, gaya, rencanaPart, sumber, durasiTarget, produk);
   activity({ type: "bicara", memberId: "produser", teks: "Proyek baru masuk!" });
-  activity({ type: "serah", dari: "produser", ke: "peneliti", label: ide ? ide.slice(0, 26) : "Cari topik ya" });
+  activity({ type: "serah", dari: "produser", ke: "peneliti", label: (ide || produk?.nama || "Cari topik ya").slice(0, 26) });
   setTimeout(kick, 2500);
   res.status(201).json(p);
 });
@@ -153,10 +181,15 @@ projects.post("/projects/:id/suara/contoh", async (req, res) => {
   const teks = p.adegan?.[0]?.narasi || p.naskah?.hook;
   if (!teks) return void res.status(400).json({ error: "Belum ada naskah untuk dibacakan" });
   if (getSettings().mesinSuara === "voxcpm" && voxcpmTersedia()) {
-    // suara Gemini TTS: putar contoh tetap (suaranya selalu sama), supaya tidak menghabiskan kuota harian
-    const pilihId = SUARA_LOKAL.find((v) => v.id === req.body?.suara)?.id ?? p.suaraLokal ?? bawaanLokal(p.format);
+    // suara Gemini TTS: putar contoh tetap kalau file contohnya ada, supaya tidak menghabiskan kuota harian
+    const pilihId = SUARA_LOKAL.find((v) => v.id === req.body?.suara)?.id ?? p.suaraLokal ?? bawaanLokal(p.format, deteksiGenderProyek(p));
     const gemini = SUARA_LOKAL.find((v) => v.id === pilihId)?.gemini;
-    if (gemini) return void res.json({ url: `/api/contoh-suara/gemini-${gemini.suara.toLowerCase()}.mp3` });
+    if (gemini) {
+      const namaContoh = `gemini-${gemini.suara.toLowerCase()}.mp3`;
+      if (existsSync(path.join(ROOT, "tools", "voxcpm", "contoh", namaContoh))) {
+        return void res.json({ url: `/api/contoh-suara/${namaContoh}` });
+      }
+    }
     try {
       const pilih = SUARA_LOKAL.find((v) => v.id === req.body?.suara)?.id ?? p.suaraLokal;
       const h = await narasiLokal({ ...p, suaraLokal: pilih }, [teks]);
@@ -166,7 +199,7 @@ projects.post("/projects/:id/suara/contoh", async (req, res) => {
       return void res.status(503).json({ error: (e as Error).message });
     }
   }
-  const suara = SUARA.some((v) => v.id === req.body?.suara) ? String(req.body.suara) : (p.suara ?? suaraBawaan(p.format));
+  const suara = SUARA.some((v) => v.id === req.body?.suara) ? String(req.body.suara) : (p.suara ?? suaraBawaan(p.format, deteksiGenderProyek(p)));
   try {
     const file = await buatNarasi(projectDir(p.id), teks, suara, p.format, p.modelSuara);
     res.json({ url: `/media/${p.id}/${file}` });
@@ -221,6 +254,11 @@ projects.patch("/projects/:id", async (req, res) => {
   if (!p) return void res.status(404).json({ error: "Proyek tidak ditemukan" });
   const hasil = await updateProject(p.id, (x) => {
     if (b.gaya in GAYA) x.gaya = b.gaya;
+    if (b.produk && x.format === "afiliasi") {
+      const baru = rapikanProduk(b.produk);
+      x.produk = { ...(baru ?? { nama: "" }), foto: x.produk?.foto };
+      if (baru?.nama && !x.ide) x.ide = baru.nama;
+    }
     if (typeof b.suara === "string" && SUARA.some((v) => v.id === b.suara)) x.suara = b.suara;
     if (typeof b.suaraLokal === "string" && SUARA_LOKAL.some((v) => v.id === b.suaraLokal)) x.suaraLokal = b.suaraLokal;
     if (b.naskah && x.naskah) {
@@ -237,17 +275,30 @@ projects.patch("/projects/:id", async (req, res) => {
         if (t) {
           const lama = t.prompt;
           Object.assign(t, pickStr(a, ["visual", "narasi", "prompt"]));
+          if (typeof a.pakaiProduk === "boolean" && x.format === "afiliasi") t.pakaiProduk = a.pakaiProduk;
           // prompt yang kamu sunting sendiri tidak ditimpa lagi oleh lembar karakter
           if (t.prompt !== lama) t.promptMentah = undefined;
         }
       }
     }
     if (Array.isArray(b.karakter)) {
+      const genderLama = deteksiGenderProyek(x);
       x.karakter = b.karakter
         .filter((k: unknown) => typeof (k as Karakter)?.nama === "string" && typeof (k as Karakter)?.deskripsi === "string")
         .slice(0, 5)
-        .map((k: Karakter) => ({ nama: k.nama.trim().slice(0, 40), deskripsi: k.deskripsi.trim().slice(0, 1500) }));
+        .map((k: Karakter) => {
+          const nama = k.nama.trim().slice(0, 40);
+          const deskripsi = k.deskripsi.trim().slice(0, 1500);
+          const gender = k.gender === "pria" || k.gender === "wanita" ? k.gender : (deteksiGenderTeks(`${deskripsi} ${nama}`) ?? undefined);
+          return { nama, gender, deskripsi };
+        });
       if (x.adegan) x.adegan = terapkanKarakter(x.adegan, x.karakter!);
+      const genderBaru = deteksiGenderProyek(x);
+      if (genderBaru && genderBaru !== genderLama && !b.suara && !b.suaraLokal) {
+        x.suaraLokal = bawaanLokal(x.format, genderBaru);
+        x.suara = suaraBawaan(x.format, genderBaru);
+        addLog(x, "Nanda", `Suara narasi otomatis disesuaikan ke ${genderBaru === "wanita" ? "wanita" : "pria"}`);
+      }
     }
     if (b.paket && x.paket) {
       if (b.paket.youtube) {

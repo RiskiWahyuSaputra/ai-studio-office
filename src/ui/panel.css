@@ -269,3 +269,15 @@ a.btn { text-decoration: none; display: inline-block; }
 .chat-form input { flex: 1; min-width: 0; font: 13px var(--font-body); background: #110f19; color: var(--ink); border: 2px solid var(--line); padding: 6px 8px; }
 .chat-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .badge-auto { color: var(--info); }
+.badge-produk { background: #2d2410; color: var(--accent); border-color: var(--accent); }
+
+/* blok produk afiliasi */
+.produk-box { border: 2px solid var(--accent); background: #1e1810; padding: 10px 12px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.produk-box[hidden] { display: none; }
+.produk-box legend { padding: 0 6px; font: 600 15px var(--font-pixel); color: var(--accent); }
+.produk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin: 8px 0 10px; }
+.produk-thumb { border: 2px solid var(--line); background: #110f19; padding: 4px; display: flex; flex-direction: column; gap: 4px; }
+.produk-thumb img, .produk-thumb video { width: 100%; aspect-ratio: 1 / 1; object-fit: contain; background: #fff; }
+.produk-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--ink-2); }
+.produk-info-edit { margin-top: 12px; padding-top: 10px; border-top: 2px solid var(--line); }
+.scene select[data-action-change="pilih-foto-produk"] { font: 12px var(--font-body); background: #110f19; color: var(--ink); border: 2px solid var(--line); padding: 5px; }

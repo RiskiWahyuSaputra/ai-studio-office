@@ -5,6 +5,7 @@ import path from "node:path";
 import { projectDir, probe } from "../editor.ts";
 import { bongkarZip, cocokkanDenganAi, pasangkan, type Kandidat } from "../pasangkan.ts";
 import { kick } from "../pipeline.ts";
+import { pasangFotoProduk } from "../stages.ts";
 import { addLog, getProject, getSettings, updateProject, updateSettings } from "../store.ts";
 
 export const media = Router();
@@ -47,7 +48,92 @@ media.post("/projects/:id/klip/:no", upload.single("file"), async (req, res) => 
     x.adegan!.find((y) => y.no === no)!.klip = req.file!.filename;
     addLog(x, "Kamu", `Mengunggah klip adegan ${no}`);
   });
-  hapusFile(p.id, lama);
+  if (lama && !p.produk?.foto?.includes(lama)) hapusFile(p.id, lama);
+  res.json(hasil);
+});
+
+/** Unggah foto/video produk asli untuk proyek afiliasi agar AI tidak halusinasi wujud produk. */
+const uploadProduk = multer({
+  storage: multer.diskStorage({
+    destination(req, _file, cb) {
+      const dir = projectDir(String(req.params.id));
+      fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename(_req, file, cb) {
+      const ext = (path.extname(file.originalname) || ".jpg").toLowerCase().replace(/[^.a-z0-9]/g, "");
+      cb(null, `produk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 512 * 1024 * 1024, files: 12 },
+  fileFilter(_req, file, cb) {
+    cb(null, file.mimetype.startsWith("image/") || file.mimetype.startsWith("video/"));
+  },
+});
+
+media.post("/projects/:id/produk", uploadProduk.array("files", 12), async (req, res) => {
+  const p = getProject(String(req.params.id));
+  const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+  if (!p) {
+    files.forEach((f) => hapusFile(String(req.params.id), f.filename));
+    return void res.status(404).json({ error: "Proyek tidak ditemukan" });
+  }
+  if (!files.length) return void res.status(400).json({ error: "Pilih minimal satu file foto atau video produk" });
+  let dipasang = 0;
+  const hasil = await updateProject(p.id, (x) => {
+    x.produk ??= { nama: x.ide || "" };
+    x.produk.foto = [...(x.produk.foto ?? []), ...files.map((f) => f.filename)].slice(0, 12);
+    dipasang = pasangFotoProduk(x);
+    addLog(
+      x,
+      "Kamu",
+      `Mengunggah ${files.length} aset produk asli${dipasang ? ` (otomatis terpasang ke ${dipasang} adegan produk)` : ""}`,
+    );
+  });
+  res.json(hasil);
+});
+
+media.delete("/projects/:id/produk/:file", async (req, res) => {
+  const p = getProject(String(req.params.id));
+  const file = path.basename(String(req.params.file));
+  if (!p) return void res.status(404).json({ error: "Proyek tidak ditemukan" });
+  if (!p.produk?.foto?.includes(file)) return void res.status(404).json({ error: "Foto produk tidak ditemukan" });
+  const hasil = await updateProject(p.id, (x) => {
+    if (x.produk?.foto) x.produk.foto = x.produk.foto.filter((f) => f !== file);
+    for (const a of x.adegan ?? []) if (a.klip === file) a.klip = undefined;
+    addLog(x, "Kamu", `Menghapus aset produk ${file}`);
+  });
+  hapusFile(p.id, file);
+  res.json(hasil);
+});
+
+/** Pasang foto produk asli ke satu adegan tertentu, atau distribusikan ulang ke semua adegan produk. */
+media.post("/projects/:id/produk/pakai", async (req, res) => {
+  const p = getProject(String(req.params.id));
+  if (!p) return void res.status(404).json({ error: "Proyek tidak ditemukan" });
+  if (!p.adegan?.length) return void res.status(400).json({ error: "Proyek ini belum punya adegan" });
+  const no = Number(req.body?.no);
+  const file = typeof req.body?.file === "string" ? path.basename(req.body.file) : "";
+  if (no) {
+    const a = p.adegan.find((x) => x.no === no);
+    if (!a) return void res.status(404).json({ error: "Adegan tidak ditemukan" });
+    if (file && !p.produk?.foto?.includes(file)) return void res.status(400).json({ error: "Aset produk tidak ditemukan di proyek ini" });
+    const lama = a.klip;
+    const hasil = await updateProject(p.id, (x) => {
+      const target = x.adegan!.find((y) => y.no === no)!;
+      target.klip = file || undefined;
+      if (file && x.format === "afiliasi") target.pakaiProduk = true;
+      addLog(x, "Kamu", file ? `Memasang aset produk asli ke adegan ${no}` : `Melepas media adegan ${no}`);
+    });
+    if (lama && lama !== file && !p.produk?.foto?.includes(lama)) hapusFile(p.id, lama);
+    return void res.json(hasil);
+  }
+  if (!p.produk?.foto?.length) return void res.status(400).json({ error: "Unggah minimal 1 foto/video produk dulu" });
+  let dipasang = 0;
+  const hasil = await updateProject(p.id, (x) => {
+    dipasang = pasangFotoProduk(x, true);
+    addLog(x, "Kamu", `Memasang ulang aset produk asli ke ${dipasang} adegan produk`);
+  });
   res.json(hasil);
 });
 
@@ -160,7 +246,7 @@ media.post(
         }
         addLog(x, "Kamu", `Mengunggah ${pasangan.length} klip sekaligus${files.some((f) => /\.zip$/i.test(f.originalname)) ? " dari ZIP Flow" : ""}`);
       });
-      lama.forEach((f) => hapusFile(p.id, f));
+      lama.filter((f) => !p.produk?.foto?.includes(f)).forEach((f) => hapusFile(p.id, f));
       await bersihkan();
       res.json({
         project: hasil,

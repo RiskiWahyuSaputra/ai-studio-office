@@ -117,8 +117,9 @@ async function jalankan(a: Aksi, oleh: string, aktif?: Project): Promise<{ teks:
       const durasi = [90, 120, 180].includes(Number(a.durasi)) ? Number(a.durasi) : undefined;
       const ide = Array.isArray(a.ide) ? a.ide.map((x) => String(x).slice(0, 500)) : [];
       const dibuat: string[] = [];
+      const gaya = format === "afiliasi" ? "komersial" : "animasi-2d";
       for (let i = 0; i < jumlah; i++) {
-        const p = await createProject(format, ide[i] ?? "", "animasi-2d", 1, "antigravity", durasi);
+        const p = await createProject(format, ide[i] ?? "", gaya, 1, "antigravity", durasi);
         await updateProject(p.id, (x) => addLog(x, oleh, "Proyek dibuat lewat chat"));
         dibuat.push(p.id);
       }

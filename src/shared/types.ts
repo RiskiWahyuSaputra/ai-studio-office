@@ -1,10 +1,23 @@
 import type { Gerak } from "./video.ts";
 import type { StageId } from "./team.ts";
 
-export type Format = "ide-bermanfaat" | "pov-sejarah" | "vlog-hewan" | "cerita-horor";
-export type Gaya = "animasi-2d" | "animasi" | "pixel" | "sinematik";
+export type Format = "afiliasi" | "ide-bermanfaat" | "pov-sejarah" | "vlog-hewan" | "cerita-horor";
+export type Gaya = "komersial" | "animasi-2d" | "animasi" | "pixel" | "sinematik";
 
 export const GAYA: Record<Gaya, { nama: string; ringkas: string; prompt: string; kepala: string; tokoh?: string; gambar: string; gambarEn?: string; gambarAwal?: string }> = {
+  komersial: {
+    nama: "2D Cerah (Produk)",
+    ringkas: "Ilustrasi 2D modern yang cerah, bersih, dan hangat ala iklan digital. Paling cocok untuk afiliasi & tutorial.",
+    kepala: "Video vertikal 9:16, animasi 2D modern cerah",
+    tokoh: "karakter ilustrasi 2D modern yang ramah dan ekspresif",
+    gambar:
+      "ilustrasi 2D modern yang cerah dan bersih ala iklan digital, garis lembut rapi, cel-shading hangat, palet krem, putih bersih, kuning hangat dan aksen oranye segar, pencahayaan siang terang",
+    gambarAwal: "Clean bright modern 2D commercial illustration, crisp outlines, warm soft cel shading, vibrant daylight.",
+    gambarEn:
+      "clean bright modern 2D commercial illustration, friendly expressive character, crisp clean outlines, soft warm cel shading, bright cream and pastel daylight palette with warm orange accents",
+    prompt:
+      "animasi 2D modern yang cerah dan bersih ala iklan digital, garis rapi, cel-shading hangat, pencahayaan siang terang yang menyegarkan, gerakan animasi halus, tidak 3D dan tidak gelap",
+  },
   "animasi-2d": {
     nama: "Animasi 2D",
     ringkas: "Kartun 2D imut: garis gelap yang bersih, mata besar, pipi merona, palet biru tua & ungu dengan aksen hijau mint yang berpendar.",
@@ -68,6 +81,21 @@ export interface PanduanFormat {
 }
 
 export const FORMATS: Record<Format, PanduanFormat> = {
+  afiliasi: {
+    nama: "Afiliasi Produk",
+    ringkas: "Video rekomendasi produk (TikTok/Shopee/Shorts): hook masalah pakai animasi AI, showcase produk pakai foto/video asli agar tidak halusinasi.",
+    riset:
+      "Gunakan data PRODUK yang diberikan pemilik kanal apa adanya (jangan mengarang spesifikasi, bahan, ukuran, atau diskon yang tidak disebutkan). Temukan SATU masalah sehari-hari yang paling sering dialami pembeli lalu hubungkan secara alami ke keunggulan produk ini. Di fakta tulis: masalah nyata calon pembeli, 3–4 keunggulan konkret produk, cara pakai singkat, dan kisaran harga (kalau ada). Jangan membuat klaim medis/kesehatan, jangan menjanjikan hasil instan yang mustahil, dan hindari nada menipu. Field sudut berisi kalimat hook masalah atau manfaat utama.",
+    naskah:
+      'Gaya rekomendasi teman yang jujur, santai, dan persuasif ("kamu"). Struktur wajib: (1) Hook masalah sehari-hari yang langsung relate di 2 detik pertama; (2) Kenalkan produk sebagai solusi praktis; (3) Jelaskan 2–3 keunggulan nyata & kisaran harga (jika ada) tanpa mengarang fitur; (4) Tutup dengan CTA sesuai arahan platform (mis. cek keranjang kuning / keranjang oranye / link di bio).',
+    sutradara:
+      'Gaya hybrid e-commerce modern yang cerah dan bersih: adegan pembuka (masalah/hook) dan transisi pakai ilustrasi karakter 2D yang ekspresif, sedangkan adegan pengenalan produk, detail keunggulan, dan CTA WAJIB memakai foto/video produk asli (tandai pakaiProduk: true) dengan bingkai showcase studio, badge harga, dan callout keunggulan — JANGAN menggambar ulang wujud produk dengan AI.',
+    bicaraKeKamera: false,
+    arahanTts: "Say in a friendly, energetic, trustworthy product reviewer voice:",
+    suara: "Puck",
+    kategoriYt: "26",
+    saranSeri: "Buat 3–5 sudut hook berbeda untuk produk yang sama (mis. masalah anak kos, hemat waktu, perbandingan sebelum-sesudah).",
+  },
   "ide-bermanfaat": {
     nama: "Ide Bermanfaat & DIY",
     ringkas: "Ide praktis yang bisa langsung dicoba dengan barang di sekitar rumah: hemat, gampang, dan bermanfaat.",
@@ -187,11 +215,32 @@ export interface Adegan {
   gerak?: Gerak;
   /** prompt gambar bahasa Inggris untuk mesin gambar otomatis */
   promptEn?: string;
+  /** true = adegan showcase produk asli (memakai foto/video produk unggahan, bukan digambar AI) */
+  pakaiProduk?: boolean;
   klip?: string;
 }
 
+export interface ProdukAfiliasi {
+  /** nama produk sesuai toko */
+  nama: string;
+  /** kisaran harga, mis. "Rp49.000" */
+  harga?: string;
+  /** keunggulan / poin jual utama produk */
+  keunggulan?: string;
+  /** arahan CTA / platform, mis. "keranjang kuning di kiri bawah" */
+  cta?: string;
+  /** tautan afiliasi (opsional, untuk deskripsi YouTube / catatan) */
+  link?: string;
+  /** daftar nama file foto/video produk asli yang diunggah (di folder uploads/<id>/) */
+  foto?: string[];
+}
+
+export type Gender = "pria" | "wanita";
+
 export interface Karakter {
   nama: string;
+  /** jenis kelamin tokoh untuk menyesuaikan suara narasi otomatis */
+  gender?: Gender;
   /** deskripsi fisik & pakaian yang sangat spesifik; ditempel apa adanya ke prompt */
   deskripsi: string;
 }
@@ -281,6 +330,8 @@ export interface Project {
   autoSelesai?: boolean;
   /** proyek produksi yang sudah dipecah: id proyek tiap part */
   dipecahMenjadi?: string[];
+  /** data produk asli untuk format afiliasi */
+  produk?: ProdukAfiliasi;
   ide: string;
   dibuat: string;
   diubah: string;

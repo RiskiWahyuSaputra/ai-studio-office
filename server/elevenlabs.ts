@@ -22,6 +22,7 @@ export const elevenTersedia = () => Boolean(process.env.ELEVENLABS_API_KEY?.trim
  * kalimat dan tidak ikut dibacakan.
  */
 const GAYA_SUARA: Record<Format, { stability: number; similarity_boost: number; style: number; speed: number; v3: { stability: number; tag?: string } }> = {
+  afiliasi: { stability: 0.45, similarity_boost: 0.8, style: 0.45, speed: 1.06, v3: { stability: 0, tag: "[excited]" } },
   "ide-bermanfaat": { stability: 0.45, similarity_boost: 0.8, style: 0.45, speed: 1.05, v3: { stability: 0, tag: "[excited]" } },
   "cerita-horor": { stability: 0.6, similarity_boost: 0.8, style: 0.3, speed: 0.92, v3: { stability: 0.5 } },
   "pov-sejarah": { stability: 0.55, similarity_boost: 0.8, style: 0.25, speed: 1, v3: { stability: 0.5 } },

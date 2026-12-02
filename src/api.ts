@@ -1,4 +1,4 @@
-import type { InfoKuota, Project, ServerEvent, Settings } from "./shared/types.ts";
+import type { InfoKuota, ProdukAfiliasi, Project, ServerEvent, Settings } from "./shared/types.ts";
 
 export interface InitState {
   projects: Project[];
@@ -11,6 +11,7 @@ export interface InitState {
   agy: boolean;
   eleven?: boolean;
   bawaanLokal?: Record<string, string>;
+  bawaanLokalWanita?: Record<string, string>;
 }
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -28,8 +29,18 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 export const api = {
   state: () => req<InitState>("GET", "/api/state"),
   kuota: () => req<InfoKuota>("GET", "/api/kuota"),
-  create: (format: string, ide: string, gaya: string, rencanaPart = 1, sumberVisual = "antigravity", durasiTarget = 60) =>
-    req<Project>("POST", "/api/projects", { format, ide, gaya, rencanaPart, sumberVisual, durasiTarget }),
+  create: (
+    format: string,
+    ide: string,
+    gaya: string,
+    rencanaPart = 1,
+    sumberVisual = "antigravity",
+    durasiTarget = 60,
+    produk?: ProdukAfiliasi,
+  ) => req<Project>("POST", "/api/projects", { format, ide, gaya, rencanaPart, sumberVisual, durasiTarget, produk }),
+  uploadProduk: (id: string, form: FormData) => req<Project>("POST", `/api/projects/${id}/produk`, form),
+  hapusProduk: (id: string, file: string) => req<Project>("DELETE", `/api/projects/${id}/produk/${encodeURIComponent(file)}`),
+  pakaiProduk: (id: string, body?: { no?: number; file?: string }) => req<Project>("POST", `/api/projects/${id}/produk/pakai`, body ?? {}),
   remove: (id: string) => req<void>("DELETE", `/api/projects/${id}`),
   lanjut: (id: string) => req<Project>("POST", `/api/projects/${id}/lanjut`),
   ulang: (id: string, tahap: string) => req<Project>("POST", `/api/projects/${id}/ulang`, { tahap }),

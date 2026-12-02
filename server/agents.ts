@@ -6,7 +6,7 @@ import { aiAktif, generateJson } from "./ai.ts";
 import { getProject, listProjects, rapikanRiset } from "./store.ts";
 import { adeganTemplat, naskahTemplat, paketTemplat, risetTemplat } from "./templates.ts";
 import { ATURAN_AMAN } from "../src/shared/kebijakan.ts";
-import { kembangkan } from "../src/shared/karakter.ts";
+import { deteksiGenderTeks, kembangkan } from "../src/shared/karakter.ts";
 import { GAYA, FORMATS, type BagianNaskah, type Karakter, type Adegan, type Naskah, type PaketUnggah, type Project, type Riset, type Settings } from "../src/shared/types.ts";
 
 /** Target panjang per video: teks untuk prompt, jumlah baris narasi, dan jumlah adegan. */
@@ -23,6 +23,22 @@ const KONTEKS = (p: Project) =>
   `Kamu bagian dari tim kreator konten video AI berbahasa Indonesia untuk YouTube Shorts, TikTok, dan Instagram Reels.
 Format kanal: ${FORMATS[p.format].nama} — ${FORMATS[p.format].ringkas}
 ${p.sumberVisual === "flow" ? "Video dibuat dari klip Google Veo (lewat Google Flow), tiap klip sekitar 8 detik" : "Video dianimasikan per adegan"}, vertikal 9:16, panjang tiap video ${ukuranDurasi(p).teks}.`;
+
+/** Ringkas data produk asli untuk format afiliasi agar AI tidak mengarang spesifikasi. */
+function infoProduk(p: Project): string {
+  if (p.format !== "afiliasi") return "";
+  const pr = p.produk;
+  if (!pr?.nama && !pr?.keunggulan && !pr?.harga && !pr?.cta && !pr?.link) return "";
+  const baris = [
+    pr.nama ? `- Nama produk: ${pr.nama}` : "",
+    pr.harga ? `- Harga: ${pr.harga}` : "",
+    pr.keunggulan ? `- Keunggulan / poin jual: ${pr.keunggulan}` : "",
+    pr.cta ? `- Arahan CTA / platform: ${pr.cta}` : "",
+    pr.link ? `- Tautan produk: ${pr.link}` : "",
+    pr.foto?.length ? `- Foto/video produk asli yang diunggah: ${pr.foto.length} file (akan dipakai langsung di adegan showcase produk)` : "- Foto/video produk asli belum diunggah (akan diunggah pemilik kanal sebelum render)",
+  ].filter(Boolean);
+  return `\nDATA PRODUK AFILIASI (WAJIB dipatuhi, JANGAN mengarang fitur, ukuran, bahan, atau diskon di luar data ini):\n${baris.join("\n")}\n`;
+}
 
 /** Kategori acak untuk format Ide Bermanfaat, supaya topik tidak berputar di tema yang sama. */
 const KATEGORI_IDE = [
@@ -56,7 +72,7 @@ export async function riset(p: Project): Promise<Riset> {
 
 Peranmu: Peneliti Tren.
 ${p.ide ? `Ide dari pemilik kanal: "${p.ide}".` : "Pemilik kanal belum memberi ide; pilih sendiri topik yang berpotensi viral bulan ini."}
-${kategori ? `KATEGORI untuk video ini: ${kategori}. Pilih ide yang jelas masuk kategori ini.` : ""}
+${infoProduk(p)}${kategori ? `KATEGORI untuk video ini: ${kategori}. Pilih ide yang jelas masuk kategori ini.` : ""}
 ${sudah.length && !p.ide ? `Topik ini SUDAH pernah dibuat, jangan pilih topik yang sama atau mirip (termasuk variasi dengan bahan/wadah lain):\n${sudah.map((t) => `- ${t}`).join("\n")}` : ""}
 Pilih satu topik dan satu sudut cerita yang kuat untuk video pendek. Untuk format sejarah, fakta harus akurat dan bisa dicek; jangan mengarang tanggal atau nama.
 ${FORMATS[p.format].riset}
@@ -144,11 +160,11 @@ Balas JSON: {"judulKerja": string, "part": [{"hook": string, "narasi": string, "
 
 Peranmu: Penulis Naskah.
 Riset: ${JSON.stringify(r)}
-
+${infoProduk(p)}
 Tulis naskah video ${ukuranDurasi(p).teks} dalam bahasa Indonesia yang santai dan mudah dipahami.
 - hook: 1 kalimat, harus membuat orang berhenti scroll dalam 2 detik pertama.
 - narasi: ${ukuranDurasi(p).baris} baris, dipisah "\\n". Tiap baris dibacakan sekitar 8 detik (maks 20 kata). Masukkan fakta riset secara alami.
-- cta: 1 kalimat ajakan komentar/follow.
+- cta: ${p.format === "afiliasi" ? `1 kalimat ajakan beli/cek produk${p.produk?.cta ? ` (arahkan ke: ${p.produk.cta})` : " (mis. cek keranjang kuning / link di bio)"}.` : "1 kalimat ajakan komentar/follow."}
 ${FORMATS[p.format].naskah}
 
 ${ATURAN_AMAN}
@@ -163,6 +179,7 @@ Balas JSON: {"judulKerja": string, "hook": string, "narasi": string, "cta": stri
 const ATURAN_KARAKTER = `Deskripsi karakter WAJIB sangat spesifik supaya wajahnya sama di setiap klip: jenis kelamin, usia angka, bentuk wajah, warna kulit, model & warna rambut, alis/mata, ciri khas (tahi lalat, bekas luka kecil, kacamata, dll), tinggi & bentuk badan, pakaian lengkap dengan warna (atasan, bawahan, alas kaki), dan aksesori. Untuk hewan: spesies, ukuran, warna & pola bulu, ciri khas, aksesori. Tulis dalam satu kalimat panjang bahasa Indonesia, tanpa menyebut nama.`;
 
 const GERAK_BAWAAN: Record<Project["format"], Gerak["efek"]> = {
+  afiliasi: [],
   "ide-bermanfaat": [],
   "cerita-horor": ["kabut", "gelap"],
   "pov-sejarah": ["debu"],
@@ -211,12 +228,13 @@ export async function storyboard(p: Project, s: Settings): Promise<{ adegan: Ade
           : "Tokoh tidak berbicara."
       } Akhiri setiap prompt dengan "Tanpa dialog, tanpa ucapan, tanpa suara narator, hanya efek suara latar. Tanpa teks, tanpa subtitle, tanpa watermark."`
     : `SUARA: ucapan/narasi ditulis dalam bahasa Indonesia di dalam tanda kutip di prompt (Veo membuat suaranya). Akhiri dengan "Tanpa teks, tanpa subtitle, tanpa watermark."`;
-  const hasil = await generateJson<{ karakter?: Karakter[]; adegan: Omit<Adegan, "no" | "durasi">[] }>(`${KONTEKS(p)}
+  const afiliasi = p.format === "afiliasi";
+  const hasil = await generateJson<{ karakter?: Karakter[]; adegan: (Omit<Adegan, "no" | "durasi"> & { pakaiProduk?: boolean })[] }>(`${KONTEKS(p)}
 
 ${kode ? "Peranmu: Sutradara & Art Director. Videonya dianimasikan SELURUHNYA dengan kode (motion graphics Remotion) oleh motion designer: latar, tokoh bergaya ilustrasi vektor, cahaya, partikel, dan tipografi. Jadi field prompt adalah arahan visual yang jelas untuk motion designer itu (komposisi, elemen yang bergerak, warna, cahaya), bukan prompt untuk AI gambar." : ilustrasi ? "Peranmu: Sutradara & Ilustrator. Videonya dibuat dari satu GAMBAR DIAM per adegan yang nanti digerakkan (zoom/geser kamera, efek kabut, hujan, dll) dan diberi narasi." : "Peranmu: Sutradara & Prompt Engineer untuk Google Veo."}
 Naskah: ${JSON.stringify(n)}
 Riset: ${JSON.stringify(p.riset)}
-
+${infoProduk(p)}
 ${(() => {
     const lalu = partSebelumnya(p).at(-1);
     const contoh = lalu?.adegan?.slice(0, 3).map((a) => a.prompt).join("\n");
@@ -258,13 +276,26 @@ ${
 }
 Di setiap prompt, JANGAN menulis ulang deskripsi tokoh. Tulis penanda {{Nama}} (dengan kurung kurawal ganda) di tempat tokoh itu muncul, mis. "{{Raka}} berjalan pelan menyusuri lorong". Aplikasi akan menempelkan deskripsi lengkapnya secara otomatis. Tokoh figuran tanpa wajah jelas (siluet, bayangan) boleh dideskripsikan langsung.
 
-Balas JSON: {"karakter": [{"nama": string, "deskripsi": string}], "adegan": [{"visual": string, "narasi": string, "prompt": string${N > 1 ? ', "part": number' : ""}${ilustrasi ? ', "gerak": {"kamera": string, "efek": string[]}' : ""}}]}`);
+${
+  afiliasi
+    ? `ATURAN PRODUK ASLI (WAJIB untuk format Afiliasi agar AI tidak halusinasi wujud produk):
+- Isi field "pakaiProduk": boolean di SETIAP adegan.
+- Adegan 1 (hook masalah sehari-hari) dan adegan reaksi/situasi tokoh → "pakaiProduk": false (digambar ilustrasi AI / animasi 2D, TANPA menampilkan produknya).
+- Adegan yang memperkenalkan produk, menjelaskan fitur/keunggulan, perbandingan hasil, dan adegan akhir CTA → "pakaiProduk": true (minimal 3 adegan, atau sekitar separuh jumlah adegan). Adegan ini akan memakai FOTO/VIDEO PRODUK ASLI unggahan pemilik kanal, jadi di field "visual" & "prompt" cukup jelaskan gaya tampilan showcase (mis. bingkai kartu studio cerah, badge harga, callout keunggulan), JANGAN mengarang bentuk/warna produk.
+`
+    : ""
+}Balas JSON: {"karakter": [{"nama": string, "gender": "pria"|"wanita", "deskripsi": string}], "adegan": [{"visual": string, "narasi": string, "prompt": string${afiliasi ? ', "pakaiProduk": boolean' : ""}${N > 1 ? ', "part": number' : ""}${ilustrasi ? ', "gerak": {"kamera": string, "efek": string[]}' : ""}}]}`);
   const karakter = [...(warisan ?? [])];
   for (const k of hasil.karakter ?? []) {
-    if (k?.nama && k?.deskripsi && !karakter.some((x) => x.nama.toLowerCase() === k.nama.toLowerCase())) karakter.push({ nama: k.nama.trim(), deskripsi: k.deskripsi.trim() });
+    if (k?.nama && k?.deskripsi && !karakter.some((x) => x.nama.toLowerCase() === k.nama.toLowerCase())) {
+      const deskripsi = k.deskripsi.trim();
+      const gender = k.gender === "pria" || k.gender === "wanita" ? k.gender : (deteksiGenderTeks(`${deskripsi} ${k.nama}`) ?? undefined);
+      karakter.push({ nama: k.nama.trim(), gender, deskripsi });
+    }
   }
-  const adegan = hasil.adegan.slice(0, Math.max(10, u.maks) * N).map((a, i) => ({
+  const adegan: Adegan[] = hasil.adegan.slice(0, Math.max(10, u.maks) * N).map((a, i) => ({
     ...a,
+    pakaiProduk: afiliasi ? Boolean(a.pakaiProduk) : undefined,
     gerak: ilustrasi ? rapikanGerak(a.gerak, p.format, i) : undefined,
     part: N > 1 ? Math.min(N, Math.max(1, Math.round(Number(a.part) || 1))) : undefined,
     no: i + 1,
@@ -272,6 +303,12 @@ Balas JSON: {"karakter": [{"nama": string, "deskripsi": string}], "adegan": [{"v
     promptMentah: a.prompt,
     prompt: kembangkan(a.prompt, karakter),
   }));
+  // jaga-jaga kalau AI lupa menandai adegan produk pada format afiliasi: tandai adegan tengah & akhir
+  if (afiliasi && adegan.length > 1 && !adegan.some((a) => a.pakaiProduk)) {
+    adegan.forEach((a, i) => {
+      if (i >= Math.floor(adegan.length / 2) || i === adegan.length - 1) a.pakaiProduk = true;
+    });
+  }
   if (N > 1) {
     // part harus naik berurutan dan setiap part punya adegan
     let terakhir = 1;
@@ -323,8 +360,15 @@ ${(p.adegan ?? []).map((a) => `- ${a.prompt}`).join("\n")}
 Buat lembar karakter untuk 1–3 tokoh utama yang muncul (abaikan siluet/figuran). Pertahankan semua ciri yang sudah disebut di prompt, lalu lengkapi detail yang belum ada agar konsisten. ${ATURAN_KARAKTER}
 ${ATURAN_AMAN}
 
-Balas JSON: {"karakter": [{"nama": string, "deskripsi": string}]}`);
-  return (hasil.karakter ?? []).filter((k) => k?.nama && k?.deskripsi).slice(0, 3);
+Balas JSON: {"karakter": [{"nama": string, "gender": "pria"|"wanita", "deskripsi": string}]}`);
+  return (hasil.karakter ?? [])
+    .filter((k) => k?.nama && k?.deskripsi)
+    .slice(0, 3)
+    .map((k) => ({
+      nama: k.nama.trim(),
+      gender: k.gender === "pria" || k.gender === "wanita" ? k.gender : (deteksiGenderTeks(`${k.deskripsi} ${k.nama}`) ?? undefined),
+      deskripsi: k.deskripsi.trim(),
+    }));
 }
 
 export async function paket(p: Project): Promise<PaketUnggah> {
@@ -337,13 +381,13 @@ Peranmu: Social Media Manager.
 ${p.seri ? `Video ini Part ${p.seri.part} dari ${p.seri.totalPart} sebuah cerita bersambung: cantumkan "Part ${p.seri.part}" di judul dan caption${p.seri.part >= p.seri.totalPart ? ", dan sebut bahwa ini part terakhir (tamat)" : `, dan sebut Part ${p.seri.part + 1} menyusul`}.` : ""}
 Naskah: ${JSON.stringify(n)}
 Riset: ${JSON.stringify(r)}
-
+${infoProduk(p)}
 Siapkan materi unggah per platform dalam bahasa Indonesia:
 - youtube.judul: maks 90 karakter, memancing klik tapi jujur, sertakan "#shorts".
-- youtube.deskripsi: 3–6 kalimat + fakta singkat + baris "${p.sumberVisual === "flow" ? "Video ini dibuat dengan AI (Google Veo)." : "Visual dan suara video ini dibuat dengan AI."}" + 3-5 hashtag.
+- youtube.deskripsi: 3–6 kalimat + fakta singkat${p.produk?.link ? ` + baris "Link produk: ${p.produk.link}"` : ""} + baris "${p.sumberVisual === "flow" ? "Video ini dibuat dengan AI (Google Veo)." : "Visual dan suara video ini dibuat dengan AI."}" + 3-5 hashtag.
 - youtube.tags: 8–15 tag tanpa tanda #.
-- tiktok.caption: maks 150 karakter + 4-6 hashtag (termasuk #fyp).
-- instagram.caption: 2–4 kalimat, ajakan komentar, lalu 8-15 hashtag.
+- tiktok.caption: maks 150 karakter${p.format === "afiliasi" ? ` (sertakan ajakan ${p.produk?.cta || "cek keranjang kuning"})` : ""} + 4-6 hashtag (termasuk #fyp${p.format === "afiliasi" ? " #racuntiktok" : ""}).
+- instagram.caption: 2–4 kalimat, ajakan ${p.format === "afiliasi" ? (p.produk?.cta || "cek link di bio") : "komentar"}, lalu 8-15 hashtag.
 - komentar: ${ATURAN_KOMENTAR}
 
 Balas JSON: {"youtube": {"judul": string, "deskripsi": string, "tags": string[]}, "tiktok": {"caption": string}, "instagram": {"caption": string}, "komentar": string[]}`);

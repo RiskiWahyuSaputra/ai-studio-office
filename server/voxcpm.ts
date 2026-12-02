@@ -14,7 +14,8 @@ import { projectDir } from "./editor.ts";
 import { elevenTersedia, narasiEleven } from "./elevenlabs.ts";
 import { MODEL_TTS_KANAL, narasiSemua as narasiGemini } from "./tts.ts";
 import { ukurKata } from "./ukur.ts";
-import type { Format, Project } from "../src/shared/types.ts";
+import { deteksiGenderProyek } from "../src/shared/karakter.ts";
+import type { Format, Gender, Project } from "../src/shared/types.ts";
 import type { KataWaktu } from "../src/shared/video.ts";
 
 const DIR = path.join(ROOT, "tools", "voxcpm");
@@ -49,6 +50,9 @@ const SUARA_KANAL = process.env.ELEVENLABS_VOICE_ID?.trim();
 export const SUARA_LOKAL: SuaraLokal[] = [
   { id: "gemini-fenrir", ket: "Pria, bersemangat: Fenrir (Gemini TTS, gratis, kuota harian)", deskripsi: "", gemini: { suara: "Fenrir" } },
   { id: "gemini-puck", ket: "Pria, ceria: Puck (Gemini TTS, gratis, kuota harian)", deskripsi: "", gemini: { suara: "Puck" } },
+  { id: "gemini-laomedeia", ket: "Wanita, ceria: Laomedeia (Gemini TTS, gratis, kuota harian)", deskripsi: "", gemini: { suara: "Laomedeia" } },
+  { id: "gemini-aoede", ket: "Wanita, santai & hangat: Aoede (Gemini TTS, gratis, kuota harian)", deskripsi: "", gemini: { suara: "Aoede" } },
+  { id: "gemini-kore", ket: "Wanita, tegas & jelas: Kore (Gemini TTS, gratis, kuota harian)", deskripsi: "", gemini: { suara: "Kore" } },
   ...(SUARA_KANAL ? [{ id: "eleven-kanal", ket: "Suara kanal (ElevenLabs, ELEVENLABS_VOICE_ID)", deskripsi: "", eleven: { voiceId: SUARA_KANAL } }] : []),
   {
     id: "eleven-senandika",
@@ -80,8 +84,13 @@ export const SUARA_LOKAL: SuaraLokal[] = [
   { id: "wanita-misterius", ket: "Wanita, misterius (VoxCPM, lambat)", deskripsi: "wanita dewasa, suara rendah dan pelan, setengah berbisik, nada misterius dan dingin" },
 ];
 
-/** Suara bawaan per format: ElevenLabs kalau kuncinya ada, kalau tidak Edge (Ardi). */
-export function bawaanLokal(_format: Format): string {
+/** Suara bawaan per format & jenis kelamin karakter utama. */
+export function bawaanLokal(format: Format, gender?: Gender | null): string {
+  if (gender === "wanita") {
+    if (geminiTersedia()) return format === "cerita-horor" || format === "pov-sejarah" ? "gemini-aoede" : "gemini-laomedeia";
+    if (elevenTersedia()) return "eleven-lily";
+    return "edge-gadis";
+  }
   if (SUARA_KANAL && elevenTersedia()) return "eleven-kanal";
   // suara kanal pilihan: Gemini TTS Fenrir (logat Indonesia natural, gratis)
   if (geminiTersedia()) return "gemini-fenrir";
@@ -91,12 +100,17 @@ export function bawaanLokal(_format: Format): string {
 
 /** Tempo bicara Edge per format: horor lebih pelan, vlog sedikit lebih cepat. */
 // horor: lebih lambat & nada lebih rendah (pilihan kanal, contoh: povq-uji-suara/seram/1-ardi-pelan-dalam.wav)
-const TEMPO_EDGE: Record<Format, string> = { "ide-bermanfaat": "+8%", "cerita-horor": "-18%", "pov-sejarah": "+0%", "vlog-hewan": "+6%" };
+const TEMPO_EDGE: Record<Format, string> = { afiliasi: "+8%", "ide-bermanfaat": "+8%", "cerita-horor": "-18%", "pov-sejarah": "+0%", "vlog-hewan": "+6%" };
 
-export const suaraLokalProyek = (p: Project) =>
-  SUARA_LOKAL.find((s) => s.id === p.suaraLokal && (!s.eleven || elevenTersedia()) && (!s.gemini || geminiTersedia())) ?? SUARA_LOKAL.find((s) => s.id === bawaanLokal(p.format))!;
+export const suaraLokalProyek = (p: Project) => {
+  const gender = deteksiGenderProyek(p);
+  return (
+    SUARA_LOKAL.find((s) => s.id === p.suaraLokal && (!s.eleven || elevenTersedia()) && (!s.gemini || geminiTersedia())) ??
+    SUARA_LOKAL.find((s) => s.id === bawaanLokal(p.format, gender))!
+  );
+};
 
-const EDGE_CADANGAN = () => SUARA_LOKAL.find((s) => s.id === "edge-ardi")!;
+const EDGE_CADANGAN = (gender?: Gender | null) => SUARA_LOKAL.find((s) => s.id === (gender === "wanita" ? "edge-gadis" : "edge-ardi"))!;
 
 const PRESET = "_kanal";
 const lokasiAcuan = (a: NonNullable<Project["acuanSuara"]>) =>
@@ -146,13 +160,16 @@ export function narasiLokal(p: Project, kalimat: string[], onProgres?: (pesan: s
       throw e;
     }).catch((e: Error) => {
       // kuota habis / kunci salah: seluruh narasi pakai Edge supaya suaranya tetap satu
-      console.warn(`[narasi] ElevenLabs gagal (${e.message}), pakai Edge`);
+      const gender = suara.id === "eleven-lily" ? "wanita" : deteksiGenderProyek(p);
+      const fallbackEdge = EDGE_CADANGAN(gender);
+      const namaEdge = gender === "wanita" ? "Gadis" : "Ardi";
+      console.warn(`[narasi] ElevenLabs gagal (${e.message}), pakai Edge ${namaEdge}`);
       onProgres?.(
         /paid_plan_required|402/.test(e.message)
-          ? "Suara ini butuh paket ElevenLabs berbayar, pakai suara Ardi..."
-          : `ElevenLabs gagal (${e.message.slice(0, 80)}), pakai suara Ardi...`,
+          ? `Suara ini butuh paket ElevenLabs berbayar, pakai suara ${namaEdge}...`
+          : `ElevenLabs gagal (${e.message.slice(0, 80)}), pakai suara ${namaEdge}...`,
       );
-      return jalankanEdge(p, kalimat, EDGE_CADANGAN(), onProgres);
+      return jalankanEdge(p, kalimat, fallbackEdge, onProgres);
     });
     berjalan.set(id, kerja);
     kerja.finally(() => berjalan.delete(id)).catch(() => {});

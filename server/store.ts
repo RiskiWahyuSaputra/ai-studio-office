@@ -3,7 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { ROOT } from "./paths.ts";
 import { broadcast } from "./events.ts";
-import type { Adegan, Format, Gaya, Naskah, Project, Riset, Settings, SumberVisual, Video } from "../src/shared/types.ts";
+import type { Adegan, Format, Gaya, Naskah, ProdukAfiliasi, Project, Riset, Settings, SumberVisual, Video } from "../src/shared/types.ts";
 
 /**
  * Gemini kadang membalas riset sebagai daftar ([{...}]) atau tanpa sebagian field.
@@ -79,7 +79,15 @@ export const listProjects = () => [...db.projects].sort((a, b) => b.dibuat.local
 export const getProject = (id: string) => db.projects.find((p) => p.id === id);
 export const getSettings = () => db.settings;
 
-export async function createProject(format: Format, ide: string, gaya: Gaya, rencanaPart = 1, sumberVisual: SumberVisual = "antigravity", durasiTarget?: number): Promise<Project> {
+export async function createProject(
+  format: Format,
+  ide: string,
+  gaya: Gaya,
+  rencanaPart = 1,
+  sumberVisual: SumberVisual = "antigravity",
+  durasiTarget?: number,
+  produk?: ProdukAfiliasi,
+): Promise<Project> {
   const now = new Date().toISOString();
   const p: Project = {
     id: randomUUID().slice(0, 8),
@@ -88,7 +96,8 @@ export async function createProject(format: Format, ide: string, gaya: Gaya, ren
     rencanaPart: rencanaPart > 1 ? rencanaPart : undefined,
     sumberVisual,
     durasiTarget,
-    ide: ide.trim(),
+    produk: format === "afiliasi" ? produk : undefined,
+    ide: ide.trim() || (format === "afiliasi" ? (produk?.nama?.trim() ?? "") : ""),
     dibuat: now,
     diubah: now,
     tahap: "riset",
@@ -136,6 +145,7 @@ export async function buatProyekPart(
       acuanSuara: induk.acuanSuara,
       suara: induk.suara,
       modelSuara: induk.modelSuara,
+      produk: induk.produk ? structuredClone(induk.produk) : undefined,
       ide: induk.ide,
       dibuat: now,
       diubah: now,
@@ -173,6 +183,7 @@ export async function createLanjutan(asal: Project, totalPart: number): Promise<
     acuanSuara: asal.acuanSuara,
     suara: asal.suara,
     modelSuara: asal.modelSuara,
+    produk: asal.produk ? structuredClone(asal.produk) : undefined,
     ide: asal.ide,
     dibuat: now,
     diubah: now,

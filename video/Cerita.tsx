@@ -55,16 +55,77 @@ const Adegan = ({ a, pertama, suasana }: { a: AdeganVideo; pertama: boolean; sua
         overflow: "hidden",
       }}
     >
-      <Bergerak kamera={a.gerak.kamera} total={total} getar={a.gerak.efek.includes("getar")}>
-        {a.jenis === "video" ? (
-          <Video src={a.media} loop volume={a.volumeMedia ?? 0} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-        ) : (
-          <Img src={a.media} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-        )}
-      </Bergerak>
+      {a.bingkaiProduk ? (
+        <BingkaiProduk a={a} total={total} />
+      ) : (
+        <Bergerak kamera={a.gerak.kamera} total={total} getar={a.gerak.efek.includes("getar")}>
+          {a.jenis === "video" ? (
+            <Video src={a.media} loop volume={a.volumeMedia ?? 0} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          ) : (
+            <Img src={a.media} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          )}
+        </Bergerak>
+      )}
       {a.gerak.efek.map((e) => (
         <LapisanEfek key={e} efek={e} suasana={suasana} />
       ))}
+    </AbsoluteFill>
+  );
+};
+
+/** Tampilan showcase foto/video produk asli agar foto 1:1 marketplace utuh (tidak terpotong) di layar 9:16. */
+const BingkaiProduk = ({ a, total }: { a: AdeganVideo; total: number }) => {
+  const frame = useCurrentFrame();
+  const t = interpolate(frame, [0, total], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.inOut(Easing.quad) });
+  const scale = 1.0 + 0.06 * t;
+  const masuk = interpolate(frame, [0, 14], [0.94, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) });
+  return (
+    <AbsoluteFill style={{ background: "linear-gradient(160deg, #fff6e5 0%, #f5e2c4 50%, #e7c9a1 100%)" }}>
+      {a.jenis === "gambar" ? (
+        <Img
+          src={a.media}
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            filter: "blur(34px) brightness(0.65) saturate(1.15)",
+            transform: "scale(1.18)",
+          }}
+        />
+      ) : null}
+      <AbsoluteFill
+        style={{
+          justifyContent: "flex-start",
+          alignItems: "center",
+          paddingTop: 220,
+          paddingLeft: 76,
+          paddingRight: 76,
+        }}
+      >
+        <div
+          style={{
+            width: "100%",
+            height: 1080,
+            borderRadius: 40,
+            overflow: "hidden",
+            backgroundColor: "rgba(255,255,255,0.94)",
+            boxShadow: "0 28px 80px rgba(0,0,0,0.38)",
+            border: "6px solid rgba(255,255,255,0.92)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            transform: `scale(${masuk})`,
+          }}
+        >
+          {a.jenis === "video" ? (
+            <Video src={a.media} loop volume={a.volumeMedia ?? 0} style={{ width: "100%", height: "100%", objectFit: "contain", transform: `scale(${scale})` }} />
+          ) : (
+            <Img src={a.media} style={{ width: "100%", height: "100%", objectFit: "contain", transform: `scale(${scale})` }} />
+          )}
+        </div>
+      </AbsoluteFill>
     </AbsoluteFill>
   );
 };

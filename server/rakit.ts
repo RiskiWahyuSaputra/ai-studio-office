@@ -16,6 +16,7 @@ import type { KataWaktu, PropsCerita } from "../src/shared/video.ts";
 const FPS = 30;
 /** Jeda hening sebelum & sesudah narasi tiap adegan: horor sengaja pelan, format lain mengalir cepat. */
 const JEDA: Record<Project["format"], { awal: number; akhir: number }> = {
+  afiliasi: { awal: 0.12, akhir: 0.22 },
   "cerita-horor": { awal: 0.35, akhir: 0.6 },
   "pov-sejarah": { awal: 0.2, akhir: 0.35 },
   "ide-bermanfaat": { awal: 0.12, akhir: 0.22 },
@@ -25,6 +26,7 @@ const DURASI_MIN_GAMBAR = 3.5;
 const GAMBAR = /\.(png|jpe?g|webp)$/i;
 
 const SUASANA: Record<Project["format"], PropsCerita["suasana"]> = {
+  afiliasi: "ceria",
   "ide-bermanfaat": "ceria",
   "cerita-horor": "horor",
   "vlog-hewan": "ceria",
@@ -136,6 +138,7 @@ export async function rakit(
       narasi: o.narasi?.[i] ? url(o.narasi[i]) : undefined,
       mulaiNarasi: JEDA[p.format].awal,
       durasi: Math.ceil(info[i].detik * FPS),
+      bingkaiProduk: Boolean(a.pakaiProduk),
       gerak: a.gerak ?? rapikanGerak(undefined, p.format, i),
       kata: info[i].nar ? selaraskan(a.narasi, o.kataUkur?.[i], JEDA[p.format].awal, info[i].nar) : [],
     })),
@@ -161,6 +164,7 @@ export async function rakit(
           durasiFrame: props.adegan[i].durasi,
           teks: a.narasi,
           visual: a.visual,
+          pakaiProduk: Boolean(a.pakaiProduk),
           arahan: a.promptMentah ?? a.prompt,
           kata: props.adegan[i].kata,
           gerak: props.adegan[i].gerak,

@@ -45,14 +45,15 @@ export function mulaiGambar(id: string, nos?: number[]) {
 export function lanjutkanGambarTertunda() {
   if (!gambarOtomatis()) return;
   for (const p of listProjects()) {
-    if (p.sumberVisual === "ilustrasi" && p.tahap === "render" && p.adegan?.some((a) => !a.klip)) mulaiGambar(p.id);
+    if (p.sumberVisual === "ilustrasi" && p.tahap === "render" && p.adegan?.some((a) => !a.klip && !a.pakaiProduk)) mulaiGambar(p.id);
   }
 }
 
 async function kerjakan(id: string, nos?: number[]) {
   let p = getProject(id);
   if (!p?.adegan?.length) return;
-  const target = p.adegan.filter((a) => (nos ? nos.includes(a.no) : !a.klip));
+  // adegan showcase produk (`pakaiProduk`) tidak digambar AI supaya wujud produk tidak halusinasi
+  const target = p.adegan.filter((a) => (nos ? nos.includes(a.no) && !a.pakaiProduk : !a.klip && !a.pakaiProduk));
   if (!target.length) return selesaiSemua(id);
 
   // prompt bahasa Inggris, dibuat sekali per proyek

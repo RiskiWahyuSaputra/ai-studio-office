@@ -28,6 +28,8 @@ export interface AdeganVideo {
   mulaiNarasi: number;
   /** panjang adegan dalam frame */
   durasi: number;
+  /** true = tampilkan media dalam bingkai produk utuh (contain + latar blur) agar foto produk 1:1 tidak terpotong */
+  bingkaiProduk?: boolean;
   gerak: Gerak;
   kata: KataWaktu[];
 }

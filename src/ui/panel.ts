@@ -1,7 +1,7 @@
 import type { InfoKuota } from "../shared/types.ts";
 import { OWNER, SEKRETARIS, TEAM, memberById, memberForStage } from "../shared/team.ts";
 import { cekKebijakan } from "../shared/kebijakan.ts";
-import { promptGambar } from "../shared/karakter.ts";
+import { deteksiGenderProyek, promptGambar } from "../shared/karakter.ts";
 import { FORMATS, GAYA, STAGES, type Platform, type Project, type Settings } from "../shared/types.ts";
 
 export type View = { kind: "list" } | { kind: "project"; id: string } | { kind: "member"; id: string };
@@ -17,6 +17,7 @@ export interface UiState {
   agy: boolean;
   eleven?: boolean;
   bawaanLokal?: Record<string, string>;
+  bawaanLokalWanita?: Record<string, string>;
   view: View;
   /** riwayat chat per karyawan (disimpan di browser) */
   chat?: Record<string, ChatItem[]>;
@@ -183,9 +184,44 @@ function renderList(s: UiState): string {
           <option value="5">5 part</option>
         </select>
       </label>
+      <fieldset class="produk-box" data-produk-form>
+        <legend>Detail produk afiliasi</legend>
+        <p class="hint">Unggah foto/video produk asli dari toko agar AI tidak halusinasi bentuk produk. Adegan masalah/hook tetap pakai animasi AI.</p>
+        <label class="field">
+          <span>Nama produk</span>
+          <input name="produkNama" maxlength="160" placeholder="mis. Kotak Organizer Kabel Meja Kerja" />
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span>Kisaran harga (opsional)</span>
+            <input name="produkHarga" maxlength="80" placeholder="mis. Rp39.000" />
+          </label>
+          <label class="field">
+            <span>Arahan CTA / platform</span>
+            <input name="produkCta" list="cta-preset" maxlength="160" value="cek keranjang kuning di kiri bawah" />
+            <datalist id="cta-preset">
+              <option value="cek keranjang kuning di kiri bawah"></option>
+              <option value="cek keranjang oranye di bawah"></option>
+              <option value="cek link produk di bio atau kolom komentar"></option>
+            </datalist>
+          </label>
+        </div>
+        <label class="field">
+          <span>Keunggulan utama produk</span>
+          <textarea name="produkKeunggulan" rows="2" maxlength="1000" placeholder="mis. Muat stop kontak 6 lubang, anti berantakan, bagian atas bisa buat tatakan HP"></textarea>
+        </label>
+        <label class="field">
+          <span>Link afiliasi (opsional, untuk deskripsi YouTube)</span>
+          <input name="produkLink" maxlength="500" placeholder="https://..." />
+        </label>
+        <label class="field">
+          <span>Foto / video produk asli (bisa pilih beberapa sekaligus)</span>
+          <input type="file" name="produkFoto" accept="image/*,video/*" multiple />
+        </label>
+      </fieldset>
       <label class="field">
-        <span>Ide (opsional)</span>
-        <input name="ide" maxlength="200" placeholder="mis. Batavia 1740, kucing oren di pasar" />
+        <span>Ide / sudut cerita (opsional)</span>
+        <input name="ide" maxlength="200" placeholder="mis. kabel meja kerja selalu kusut, atau kosongkan" />
       </label>
       <button class="btn btn-primary" type="submit">Serahkan ke tim</button>
       <p class="hint">Kosongkan ide supaya Dimas memilih topik sendiri.</p>
@@ -439,16 +475,31 @@ function aksi(p: Project, s: UiState): string {
 
 export const PETUNJUK: Partial<Record<Project["tahap"], (p: Project, s: UiState) => string>> = {
   paket: () => "Cek judul, caption, dan hashtag dari Putri di bawah. Sunting bila perlu, simpan, lalu setujui.",
-  unggah: () => "Hubungkan akun lalu unggah ke platform pilihanmu di bagian Unggah. Setelah minimal satu tayang, lanjutkan ke Analisis.",
+  unggah: (p) =>
+    p.format === "afiliasi"
+      ? "Hubungkan akun lalu unggah ke platform pilihanmu. Untuk TikTok Affiliate, kirim ke <strong>Draft TikTok</strong> dulu lalu tautkan keranjang kuning secara manual di aplikasi TikTok sebelum publish."
+      : "Hubungkan akun lalu unggah ke platform pilihanmu di bagian Unggah. Setelah minimal satu tayang, lanjutkan ke Analisis.",
   render: (p, s) => {
-    if (p.sumberVisual === "antigravity") return "Visual proyek ini dirancang Antigravity langsung di tahap edit. Tidak perlu Flow atau unggah apa pun, cukup setujui untuk lanjut.";
+    if (p.sumberVisual === "antigravity") {
+      if (p.format === "afiliasi") {
+        const kurang = (p.adegan ?? []).filter((a) => a.pakaiProduk && !a.klip);
+        if (kurang.length) {
+          return `Unggah minimal 1 <strong>foto/video produk asli</strong> di kartu <strong>Produk Afiliasi</strong> di bawah agar adegan produk (${kurang.map((a) => a.no).join(", ")}) memakai wujud produk asli (tidak halusinasi AI). Setelah terpasang, klik <strong>Setujui & lanjut</strong>.`;
+        }
+        return "Foto produk asli sudah terpasang ke adegan produk, sedangkan adegan hook/masalah dirancang Antigravity. Cek pratinjau di bawah lalu setujui untuk merender.";
+      }
+      return "Visual proyek ini dirancang Antigravity langsung di tahap edit. Tidak perlu Flow atau unggah apa pun, cukup setujui untuk lanjut.";
+    }
     if (p.sumberVisual === "ilustrasi" && s.settings.mesinGambar === "otomatis") {
       const ada = p.adegan?.filter((a) => a.klip).length ?? 0;
-      return `Bayu sedang menggambar otomatis (${ada}/${p.adegan?.length ?? 0} selesai). Setelah semua jadi, video dirakit sendiri. Kalau ada gambar yang kurang pas, klik <strong>Gambar ulang</strong> atau seret gambarmu sendiri ke adegan itu.
+      const kurangProduk = p.format === "afiliasi" ? (p.adegan ?? []).filter((a) => a.pakaiProduk && !a.klip).length : 0;
+      return `Bayu sedang menggambar otomatis (${ada}/${p.adegan?.length ?? 0} selesai).${
+        kurangProduk ? ` <strong>${kurangProduk} adegan produk</strong> sengaja tidak digambar AI: unggah foto produk asli di kartu <strong>Produk Afiliasi</strong>.` : " Setelah semua jadi, video dirakit sendiri."
+      } Kalau ada gambar yang kurang pas, klik <strong>Gambar ulang</strong> atau seret gambarmu sendiri ke adegan itu.
         <div class="row"><button class="btn btn-sm" data-action="gambar-semua">Lanjutkan menggambar</button></div>`;
     }
     if (p.sumberVisual === "ilustrasi") {
-      return `Buka <a href="https://gemini.google.com/app" target="_blank" rel="noopener">aplikasi Gemini</a>, salin prompt gambar tiap adegan (tombol <strong>Salin prompt</strong>), unduh gambarnya berurutan, lalu seret semua gambar ke kotak di bagian Adegan. Tidak memakai kredit Flow.`;
+      return `Buka <a href="https://gemini.google.com/app" target="_blank" rel="noopener">aplikasi Gemini</a>, salin prompt gambar tiap adegan (tombol <strong>Salin prompt</strong>), unduh gambarnya berurutan, lalu seret semua gambar ke kotak di bagian Adegan.${p.format === "afiliasi" ? " Untuk adegan bertanda <strong>Foto produk asli</strong>, unggah foto produk dari toko di kartu Produk Afiliasi." : ""} Tidak memakai kredit Flow.`;
     }
     const sisa = s.settings.kreditBulanan - s.settings.kreditTerpakai;
     return `Buka <a href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener">Google Flow</a>, salin prompt tiap adegan, render (mode ${p.kredit?.mode === "quality" ? "Quality" : "Fast"}), lalu unggah klipnya di bawah. Estimasi <strong>${p.kredit?.total ?? 0}</strong> kredit, sisa ${sisa}.
@@ -500,7 +551,54 @@ function sectionNaskah(p: Project) {
 }
 
 const urutan = (t: Project["tahap"]) => STAGES.findIndex((x) => x.id === t);
-const bolehUnggahKlip = (p: Project) => urutan(p.tahap) >= urutan("render") && urutan(p.tahap) <= urutan("edit") && p.status !== "jalan";
+const bolehUnggahKlip = (p: Project) =>
+  (p.format === "afiliasi" ? urutan(p.tahap) >= urutan("storyboard") : urutan(p.tahap) >= urutan("render")) &&
+  urutan(p.tahap) <= urutan("edit") &&
+  p.status !== "jalan";
+
+function sectionProduk(p: Project) {
+  if (p.format !== "afiliasi") return "";
+  const pr = p.produk ?? { nama: p.ide || "" };
+  const foto = pr.foto ?? [];
+  return `<details class="card" open><summary><h3>Produk Afiliasi · Aset Asli</h3></summary>
+    <p class="hint">Foto/video produk asli dipakai langsung di adegan showcase (tidak digambar ulang AI) supaya bentuk produk 100% akurat dan tidak melanggar aturan marketplace.</p>
+    <div class="dropzone" data-drop="produk" tabindex="0">
+      <strong>Seret foto atau video produk asli ke sini</strong>
+      <span>Format JPG, PNG, WebP, atau MP4 (bisa pilih beberapa sekaligus). Foto 1:1 marketplace otomatis dibingkai utuh agar tidak terpotong.</span>
+      <label class="btn btn-sm file-btn">Unggah foto/video produk<input type="file" accept="image/*,video/*" multiple data-upload="produk" /></label>
+    </div>
+    ${
+      foto.length
+        ? `<div class="produk-grid">${foto
+            .map(
+              (f, idx) => `<div class="produk-thumb">
+                ${
+                  /\.(png|jpe?g|webp)$/i.test(f)
+                    ? `<img src="/media/${p.id}/${encodeURIComponent(f)}" alt="Produk ${idx + 1}" loading="lazy" />`
+                    : `<video src="/media/${p.id}/${encodeURIComponent(f)}#t=0.5" muted playsinline preload="metadata"></video>`
+                }
+                <div class="produk-meta">
+                  <span>Produk ${idx + 1}</span>
+                  <button class="link link-bad" data-action="hapus-foto-produk" data-file="${esc(f)}" title="Hapus aset produk ini">Hapus</button>
+                </div>
+              </div>`,
+            )
+            .join("")}</div>
+          ${p.adegan?.length ? `<div class="row"><button class="btn btn-sm" data-action="pakai-produk-semua">Pasang ulang ke semua adegan produk</button></div>` : ""}`
+        : `<p class="empty">Belum ada foto/video produk asli yang diunggah.</p>`
+    }
+    <div class="stack produk-info-edit" data-edit="produk">
+      <label class="field"><span>Nama produk</span><input data-f="nama" maxlength="160" value="${esc(pr.nama)}" /></label>
+      <div class="grid-2">
+        <label class="field"><span>Kisaran harga</span><input data-f="harga" maxlength="80" value="${esc(pr.harga ?? "")}" placeholder="mis. Rp39.000" /></label>
+        <label class="field"><span>Arahan CTA</span><input data-f="cta" maxlength="160" value="${esc(pr.cta ?? "")}" placeholder="mis. cek keranjang kuning" /></label>
+      </div>
+      <label class="field"><span>Keunggulan utama</span><textarea data-f="keunggulan" rows="2" maxlength="1000">${esc(pr.keunggulan ?? "")}</textarea></label>
+      <label class="field"><span>Link afiliasi (opsional)</span><input data-f="link" maxlength="500" value="${esc(pr.link ?? "")}" placeholder="https://..." /></label>
+      <div class="row"><button class="btn btn-sm" data-action="simpan-produk">Simpan info produk</button></div>
+    </div>
+  </details>`;
+}
 
 function sectionVideo(p: Project) {
   const v = p.video;
@@ -648,14 +746,29 @@ function peringatan(prompt: string) {
     : "";
 }
 
-const SUARA_BAWAAN = (p: Project) => p.suara ?? FORMATS[p.format].suara;
+const SUARA_BAWAAN = (p: Project) => {
+  if (p.suara) return p.suara;
+  if (deteksiGenderProyek(p) === "wanita") {
+    if (p.format === "cerita-horor") return "Aoede";
+    if (p.format === "pov-sejarah") return "Sulafat";
+    return "Laomedeia";
+  }
+  return FORMATS[p.format].suara;
+};
 
 function sectionSuara(p: Project, s: UiState) {
   if (!s.settings.narasiTts || !p.adegan?.length) return "";
   const lokal = s.settings.mesinSuara === "voxcpm" && s.voxcpm;
-  const now = lokal ? (p.suaraLokal ?? s.bawaanLokal?.[p.format] ?? "edge-ardi") : SUARA_BAWAAN(p);
+  const gender = deteksiGenderProyek(p);
+  const bawaan = gender === "wanita" ? (s.bawaanLokalWanita?.[p.format] ?? "edge-gadis") : (s.bawaanLokal?.[p.format] ?? "edge-ardi");
+  const now = lokal ? (p.suaraLokal ?? bawaan) : SUARA_BAWAAN(p);
   const daftar = lokal ? s.suaraLokal : s.suara;
   return `<section class="card"><h3>Suara narasi · Nanda</h3>
+    ${
+      gender
+        ? `<p class="hint">Karakter utama terdeteksi: <strong>${gender === "wanita" ? "Perempuan" : "Laki-laki"}</strong> — suara otomatis menyesuaikan (bisa kamu ganti di bawah).</p>`
+        : ""
+    }
     ${
       lokal
         ? `${s.eleven ? `<p class="hint">Suara "ElevenLabs" memakai kredit akun ElevenLabs-mu (kunci di .env). Tiap kalimat disimpan, jadi render ulang tidak memakai kredit lagi. Kalau kuota habis, Nanda otomatis memakai suara Edge (Ardi).</p>` : ""}<p class="hint">Suara "Gemini TTS" (Fenrir, Puck) gratis memakai kunci Gemini (GEMINI_TTS_API_KEY kalau diisi). Sisa kuotanya ada di navbar. Kalau habis, render berhenti dan menunggu kuota pulih supaya suaranya tetap sama, tidak diganti suara lain.</p><p class="hint">Suara "cepat" (Ardi/Gadis, Edge TTS) jadi dalam beberapa detik per kalimat dan butuh internet. Suara "VoxCPM" dibuat di laptopmu, sekitar 1–2 menit per kalimat.</p>
@@ -701,18 +814,32 @@ function sectionAdegan(p: Project) {
         (a) => `
       ${a.part && a.part !== p.adegan![p.adegan!.indexOf(a) - 1]?.part ? `<li class="part-judul">Part ${a.part}</li>` : ""}
       <li class="scene${bolehUnggahKlip(p) ? " droppable" : ""}" data-no="${a.no}" ${bolehUnggahKlip(p) ? `data-drop="klip"` : ""}>
-        <div class="scene-head"><strong>Adegan ${a.no}</strong><span class="muted">${a.durasi} dtk</span>${a.klip ? `<span class="badge badge-selesai">Klip ada</span>` : ""}</div>
+        <div class="scene-head"><strong>Adegan ${a.no}</strong><span class="muted">${a.durasi} dtk</span>${
+          p.format === "afiliasi"
+            ? a.pakaiProduk
+              ? `<span class="badge badge-produk">Produk asli</span>`
+              : `<span class="badge">Animasi AI</span>`
+            : ""
+        }${a.klip ? `<span class="badge badge-selesai">${a.pakaiProduk ? "Foto produk ada" : "Klip ada"}</span>` : ""}</div>
         <p class="muted">${esc(a.visual)}</p>
         <p class="narasi">“${esc(a.narasi)}”</p>
         ${a.gerak ? `<p class="tags"><span>🎥 ${esc(a.gerak.kamera)}</span>${a.gerak.efek.map((e) => `<span>✨ ${esc(e)}</span>`).join("")}</p>` : ""}
         ${peringatan(a.prompt)}
-        <label class="field"><span>Prompt</span><textarea data-f="prompt" rows="4">${esc(a.prompt)}</textarea></label>
+        <label class="field"><span>${a.pakaiProduk ? "Arahan showcase produk" : "Prompt"}</span><textarea data-f="prompt" rows="4">${esc(a.prompt)}</textarea></label>
         <div class="row">
           <button class="btn btn-sm" data-action="salin" data-no="${a.no}">Salin prompt</button>
-          ${p.sumberVisual === "ilustrasi" && bolehUnggahKlip(p) ? `<button class="btn btn-sm" data-action="gambar-ulang" data-no="${a.no}">${a.klip ? "Gambar ulang" : "Gambar otomatis"}</button>` : ""}
+          ${p.sumberVisual === "ilustrasi" && bolehUnggahKlip(p) && !a.pakaiProduk ? `<button class="btn btn-sm" data-action="gambar-ulang" data-no="${a.no}">${a.klip ? "Gambar ulang" : "Gambar otomatis"}</button>` : ""}
+          ${
+            bolehUnggahKlip(p) && p.format === "afiliasi" && p.produk?.foto?.length
+              ? `<select data-action-change="pilih-foto-produk" data-no="${a.no}" aria-label="Pilih foto produk untuk adegan ${a.no}">
+                  <option value="">${a.klip ? "Lepas media (pakai AI)" : "Pilih foto produk…"}</option>
+                  ${p.produk.foto.map((f, idx) => `<option value="${esc(f)}" ${a.klip === f ? "selected" : ""}>Produk ${idx + 1}</option>`).join("")}
+                </select>`
+              : ""
+          }
           ${
             bolehUnggahKlip(p)
-              ? `<label class="btn btn-sm file-btn">${a.klip ? "Ganti" : p.sumberVisual === "ilustrasi" ? "Unggah gambar" : "Unggah klip"}<input type="file" accept="video/*,image/*" data-upload="klip" data-no="${a.no}" /></label><span class="hint">atau seret file ke kartu ini</span>`
+              ? `<label class="btn btn-sm file-btn">${a.klip ? "Ganti" : a.pakaiProduk ? "Unggah foto produk" : p.sumberVisual === "ilustrasi" ? "Unggah gambar" : "Unggah klip"}<input type="file" accept="video/*,image/*" data-upload="klip" data-no="${a.no}" /></label><span class="hint">atau seret file ke kartu ini</span>`
               : ""
           }
         </div>
@@ -784,7 +911,16 @@ function sectionKarakter(p: Project) {
     <ol class="karakter-list">${daftar
       .map(
         (k, i) => `<li class="karakter" data-i="${i}">
-        <label class="field"><span>Nama</span><input data-k="nama" value="${esc(k.nama)}" maxlength="40" /></label>
+        <div class="grid-2">
+          <label class="field"><span>Nama</span><input data-k="nama" value="${esc(k.nama)}" maxlength="40" /></label>
+          <label class="field"><span>Jenis kelamin (penentu suara)</span>
+            <select data-k="gender">
+              <option value="" ${!k.gender ? "selected" : ""}>Deteksi otomatis</option>
+              <option value="pria" ${k.gender === "pria" ? "selected" : ""}>Laki-laki</option>
+              <option value="wanita" ${k.gender === "wanita" ? "selected" : ""}>Perempuan</option>
+            </select>
+          </label>
+        </div>
         <label class="field"><span>Deskripsi tetap</span><textarea data-k="deskripsi" rows="4">${esc(k.deskripsi)}</textarea></label>
         ${peringatan(k.deskripsi)}
         <div class="row"><button class="btn btn-sm" data-action="salin-gambar-karakter" data-i="${i}" data-prompt="${esc(promptGambar(k, p.gaya))}">Salin prompt gambar referensi</button></div>
@@ -861,6 +997,7 @@ function renderProject(p: Project, s: UiState): string {
     ${stepper(p)}
     ${aksi(p, s)}
   </section>
+  ${sectionProduk(p)}
   ${sectionAnalisis(p)}
   ${sectionUnggah(p, s)}
   ${sectionSeri(p, s)}
