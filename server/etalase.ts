@@ -80,7 +80,7 @@ export async function perbaruiEtalase(): Promise<HasilEtalase> {
     const pr = utama.produk!;
     let foto: string | undefined;
     for (const p of [...grup].reverse()) if ((foto = await siapkanFoto(p, nomor, dir))) break;
-    produk.push({ nomor, nama: pr.nama || utama.naskah?.judulKerja || `Produk ${nomor}`, harga: rupiah(pr.harga), keunggulan: ringkas(pr.keunggulan), link, foto });
+    produk.push({ nomor, nama: pr.nama || utama.naskah?.judulKerja || `Produk ${nomor}`, harga: rupiah(pr.harga), keunggulan: ringkas(pr.keunggulan), link, foto, ditambah: grup[0].dibuat });
   }
   fs.writeFileSync(path.join(dir, "produk.json"), JSON.stringify({ diperbarui: new Date().toISOString(), produk }, null, 2));
 
