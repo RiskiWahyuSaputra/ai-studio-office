@@ -264,7 +264,7 @@ export function naskahTemplat(format: Format, r: Riset, seri?: Seri): Naskah {
       judulKerja: r.sudut,
       hook: `${r.sudut}.`,
       narasi: [r.fakta[0], r.fakta[1], r.fakta[2], r.fakta[3] ?? "Praktis dipakai setiap hari dan harganya ramah di kantong."].filter(Boolean).join("\n"),
-      cta: "Kalau butuh juga, langsung cek keranjang kuning di kiri bawah sebelum stoknya habis!",
+      cta: "Kalau butuh juga, link produknya ada di bio ya, cek sebelum harganya naik!",
     };
   }
   if (format === "ide-bermanfaat") {

@@ -198,11 +198,11 @@ function renderList(s: UiState): string {
           </label>
           <label class="field">
             <span>Arahan CTA / platform</span>
-            <input name="produkCta" list="cta-preset" maxlength="160" value="cek keranjang kuning di kiri bawah" />
+            <input name="produkCta" list="cta-preset" maxlength="160" value="cek link produk di bio" />
             <datalist id="cta-preset">
-              <option value="cek keranjang kuning di kiri bawah"></option>
-              <option value="cek keranjang oranye di bawah"></option>
+              <option value="cek link produk di bio"></option>
               <option value="cek link produk di bio atau kolom komentar"></option>
+              <option value="cek keranjang kuning di kiri bawah (khusus TikTok Shop)"></option>
             </datalist>
           </label>
         </div>
@@ -477,7 +477,9 @@ export const PETUNJUK: Partial<Record<Project["tahap"], (p: Project, s: UiState)
   paket: () => "Cek judul, caption, dan hashtag dari Putri di bawah. Sunting bila perlu, simpan, lalu setujui.",
   unggah: (p) =>
     p.format === "afiliasi"
-      ? "Hubungkan akun lalu unggah ke platform pilihanmu. Untuk TikTok Affiliate, kirim ke <strong>Draft TikTok</strong> dulu lalu tautkan keranjang kuning secara manual di aplikasi TikTok sebelum publish."
+      ? /keranjang kuning/i.test(p.produk?.cta ?? "")
+        ? "Hubungkan akun lalu unggah ke platform pilihanmu. Untuk TikTok Shop Affiliate, kirim ke <strong>Draft TikTok</strong> dulu lalu tautkan keranjang kuning secara manual di aplikasi TikTok sebelum publish."
+        : "Hubungkan akun lalu unggah ke platform pilihanmu. Pastikan link afiliasi Shopee produk ini sudah ada di link bio sebelum video tayang, karena CTA video mengarah ke sana."
       : "Hubungkan akun lalu unggah ke platform pilihanmu di bagian Unggah. Setelah minimal satu tayang, lanjutkan ke Analisis.",
   render: (p, s) => {
     if (p.sumberVisual === "antigravity") {
@@ -591,7 +593,7 @@ function sectionProduk(p: Project) {
       <label class="field"><span>Nama produk</span><input data-f="nama" maxlength="160" value="${esc(pr.nama)}" /></label>
       <div class="grid-2">
         <label class="field"><span>Kisaran harga</span><input data-f="harga" maxlength="80" value="${esc(pr.harga ?? "")}" placeholder="mis. Rp39.000" /></label>
-        <label class="field"><span>Arahan CTA</span><input data-f="cta" maxlength="160" value="${esc(pr.cta ?? "")}" placeholder="mis. cek keranjang kuning" /></label>
+        <label class="field"><span>Arahan CTA</span><input data-f="cta" maxlength="160" value="${esc(pr.cta ?? "")}" placeholder="mis. cek link produk di bio" /></label>
       </div>
       <label class="field"><span>Keunggulan utama</span><textarea data-f="keunggulan" rows="2" maxlength="1000">${esc(pr.keunggulan ?? "")}</textarea></label>
       <label class="field"><span>Link afiliasi (opsional)</span><input data-f="link" maxlength="500" value="${esc(pr.link ?? "")}" placeholder="https://..." /></label>

@@ -164,7 +164,7 @@ ${infoProduk(p)}
 Tulis naskah video ${ukuranDurasi(p).teks} dalam bahasa Indonesia yang santai dan mudah dipahami.
 - hook: 1 kalimat, harus membuat orang berhenti scroll dalam 2 detik pertama.
 - narasi: ${ukuranDurasi(p).baris} baris, dipisah "\\n". Tiap baris dibacakan sekitar 8 detik (maks 20 kata). Masukkan fakta riset secara alami.
-- cta: ${p.format === "afiliasi" ? `1 kalimat ajakan beli/cek produk${p.produk?.cta ? ` (arahkan ke: ${p.produk.cta})` : " (mis. cek keranjang kuning / link di bio)"}.` : "1 kalimat ajakan komentar/follow."}
+- cta: ${p.format === "afiliasi" ? `1 kalimat ajakan beli/cek produk${p.produk?.cta ? ` (arahkan ke: ${p.produk.cta})` : " (arahkan ke link produk di bio)"}.` : "1 kalimat ajakan komentar/follow."}
 ${FORMATS[p.format].naskah}
 
 ${ATURAN_AMAN}
@@ -386,8 +386,8 @@ Siapkan materi unggah per platform dalam bahasa Indonesia:
 - youtube.judul: maks 90 karakter, memancing klik tapi jujur, sertakan "#shorts".
 - youtube.deskripsi: 3–6 kalimat + fakta singkat${p.produk?.link ? ` + baris "Link produk: ${p.produk.link}"` : ""} + baris "${p.sumberVisual === "flow" ? "Video ini dibuat dengan AI (Google Veo)." : "Visual dan suara video ini dibuat dengan AI."}" + 3-5 hashtag.
 - youtube.tags: 8–15 tag tanpa tanda #.
-- tiktok.caption: maks 150 karakter${p.format === "afiliasi" ? ` (sertakan ajakan ${p.produk?.cta || "cek keranjang kuning"})` : ""} + 4-6 hashtag (termasuk #fyp${p.format === "afiliasi" ? " #racuntiktok" : ""}).
-- instagram.caption: 2–4 kalimat, ajakan ${p.format === "afiliasi" ? (p.produk?.cta || "cek link di bio") : "komentar"}, lalu 8-15 hashtag.
+- tiktok.caption: maks 150 karakter${p.format === "afiliasi" ? ` (sertakan ajakan ${p.produk?.cta || "cek link produk di bio"})` : ""} + 4-6 hashtag (termasuk #fyp${p.format === "afiliasi" ? " #racunshopee #rekomendasibarang" : ""}).
+- instagram.caption: 2–4 kalimat, ajakan ${p.format === "afiliasi" ? (p.produk?.cta || "cek link produk di bio") : "komentar"}, lalu 8-15 hashtag.
 - komentar: ${ATURAN_KOMENTAR}
 
 Balas JSON: {"youtube": {"judul": string, "deskripsi": string, "tags": string[]}, "tiktok": {"caption": string}, "instagram": {"caption": string}, "komentar": string[]}`);
