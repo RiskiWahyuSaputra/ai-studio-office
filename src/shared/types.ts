@@ -229,8 +229,10 @@ export interface ProdukAfiliasi {
   keunggulan?: string;
   /** arahan CTA / platform, mis. "keranjang kuning di kiri bawah" */
   cta?: string;
-  /** tautan afiliasi (opsional, untuk deskripsi YouTube / catatan) */
+  /** tautan afiliasi Shopee: ditampilkan di etalase link bio dan deskripsi YouTube */
   link?: string;
+  /** nomor tetap di etalase link bio ("cari nomor 3 di link bio") */
+  nomor?: number;
   /** daftar nama file foto/video produk asli yang diunggah (di folder uploads/<id>/) */
   foto?: string[];
 }

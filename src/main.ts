@@ -503,6 +503,14 @@ panel.addEventListener("click", async (ev) => {
       if (p) await run(() => api.patch(p.id, { produk: collect(box) }), "Info produk disimpan");
       return;
     }
+    case "perbarui-etalase": {
+      el.setAttribute("disabled", "");
+      toast("Memperbarui etalase…");
+      const r = await run(() => api.post<{ jumlah: number; tanpaLink: string[]; url?: string; catatan: string }>("/api/etalase"));
+      el.removeAttribute("disabled");
+      if (r) toast(`${r.catatan}: ${r.jumlah} produk${r.url ? ` (${r.url})` : ""}${r.tanpaLink.length ? `. Belum ada link: ${r.tanpaLink.join(", ")}` : ""}`);
+      return;
+    }
     case "hapus-foto-produk": {
       if (p && el.dataset.file) await run(() => api.hapusProduk(p.id, el.dataset.file!), "Aset produk dihapus");
       return;

@@ -25,6 +25,7 @@ import {
 import { activity, subscribe } from "../events.ts";
 import { namaModel } from "../ai.ts";
 import { chat, type PesanChat } from "../chat.ts";
+import { perbaruiEtalase } from "../etalase.ts";
 import { platformStatus } from "./social.ts";
 import { kick, lanjut, ulang } from "../pipeline.ts";
 import { STAGES } from "../../src/shared/types.ts";
@@ -84,6 +85,15 @@ projects.post("/projects", async (req, res) => {
   activity({ type: "serah", dari: "produser", ke: "peneliti", label: (ide || produk?.nama || "Cari topik ya").slice(0, 26) });
   setTimeout(kick, 2500);
   res.status(201).json(p);
+});
+
+/** Kirim produk afiliasi (yang punya link) ke situs etalase link bio, lalu deploy ke Vercel. */
+projects.post("/etalase", async (_req, res) => {
+  try {
+    res.json(await perbaruiEtalase());
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
 });
 
 /** Chat langsung dengan karyawan/Laiza; boleh menjalankan satu aksi kantor (buat proyek, revisi naskah, dll). */
@@ -256,7 +266,7 @@ projects.patch("/projects/:id", async (req, res) => {
     if (b.gaya in GAYA) x.gaya = b.gaya;
     if (b.produk && x.format === "afiliasi") {
       const baru = rapikanProduk(b.produk);
-      x.produk = { ...(baru ?? { nama: "" }), foto: x.produk?.foto };
+      x.produk = { ...(baru ?? { nama: "" }), foto: x.produk?.foto, nomor: x.produk?.nomor };
       if (baru?.nama && !x.ide) x.ide = baru.nama;
     }
     if (typeof b.suara === "string" && SUARA.some((v) => v.id === b.suara)) x.suara = b.suara;
