@@ -15,6 +15,7 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { probe } from "./editor.ts";
+import { potongProduk } from "./potong.ts";
 import { renderFolder } from "./remotion.ts";
 import { catatAgy, catatGalatKuotaAgy, pesanKuota, segarkanKuotaAgy } from "./pemakaian.ts";
 import { FORMATS, type Project } from "../src/shared/types.ts";
@@ -204,13 +205,20 @@ async function siapkanFolder(dir: string, o: OpsiAgy): Promise<{ berubah: boolea
   if (o.latar) await salin(o.latar.file, "latar.wav");
 
   const fotoProduk: string[] = [];
+  const potonganProduk: (string | null)[] = [];
   if (o.p.format === "afiliasi" && o.p.produk?.foto?.length) {
-    for (const [idx, f] of o.p.produk.foto.entries()) {
-      const asal = path.join(o.dirProyek, path.basename(f));
-      if (!existsSync(asal)) continue;
-      const nama = `produk-${idx + 1}${path.extname(f).toLowerCase() || ".jpg"}`;
+    const asalSemua = o.p.produk.foto.map((f) => path.join(o.dirProyek, path.basename(f))).filter((f) => existsSync(f));
+    // produk tanpa latar (rembg) supaya bisa ditempel ke ilustrasi & dianimasikan; null = pakai foto utuh
+    const potongan = await potongProduk(asalSemua);
+    for (const [idx, asal] of asalSemua.entries()) {
+      const nama = `produk-${idx + 1}${path.extname(asal).toLowerCase() || ".jpg"}`;
       await salin(asal, nama);
       fotoProduk.push(nama);
+      const pot = potongan[asal];
+      if (pot && existsSync(pot)) {
+        await salin(pot, `produk-${idx + 1}-potong.png`);
+        potonganProduk.push(`produk-${idx + 1}-potong.png`);
+      } else potonganProduk.push(null);
     }
   }
 
@@ -225,6 +233,8 @@ async function siapkanFolder(dir: string, o: OpsiAgy): Promise<{ berubah: boolea
           keunggulan: o.p.produk.keunggulan ?? "",
           cta: o.p.produk.cta ?? "",
           foto: fotoProduk,
+          /** produk yang sama tanpa latar (PNG transparan), sejajar dengan foto; null = tidak ada */
+          potongan: potonganProduk,
         }
       : null,
     fps: o.fps,
@@ -286,6 +296,7 @@ ${n ? `- Hook: ${n.hook}\n- Ajakan akhir: ${n.cta}` : ""}
 ${o.p.format === "afiliasi" && o.p.produk ? `## Produk Afiliasi (WAJIB pakai foto/video produk asli)
 - Nama produk: **${o.p.produk.nama}**
 ${o.p.produk.harga ? `- Harga: ${o.p.produk.harga}\n` : ""}${o.p.produk.keunggulan ? `- Keunggulan: ${o.p.produk.keunggulan}\n` : ""}${o.p.produk.cta ? `- CTA: ${o.p.produk.cta}\n` : ""}- Aset produk asli tersedia di \`DATA.produk.foto\` dan di \`DATA.adegan[i].media\` untuk setiap adegan bertanda \`pakaiProduk: true\`.
+- \`DATA.produk.potongan[i]\` = produk yang SAMA dengan latar sudah dihapus (PNG transparan), atau \`null\` kalau tidak ada. Pakai ini untuk menempelkan produk asli ke dalam ilustrasi dan menganimasikannya.
 
 ` : ""}${o.p.karakter?.length ? `## Tokoh (desain harus SAMA di semua adegan)\n${o.p.karakter.map((k) => `- **${k.nama}**: ${k.deskripsi}`).join("\n")}\n` : ""}
 ## Adegan (lihat src/data.ts untuk angka persisnya)
@@ -304,7 +315,7 @@ ${kode ? `- Adegan dengan \`media: null\` (jenis \`"kode"\`) TIDAK punya gambar/
 ## Gaya PovQ
 ${o.subtitle ? "- Subtitle karaoke besar di bawah tengah (di atas 300px terbawah, aman dari UI TikTok), font tebal (mis. Montserrat 800), kata yang sedang diucapkan disorot. Pastikan ada jarak antar kata (mis. flex dengan `gap`), termasuk di sebelah kata yang disorot, jangan sampai kata menempel. Waktu kata ada di `kata` (detik relatif awal adegan).\n" : ""}- Watermark kecil \`PovQ\` di pojok kanan atas.
 ${o.label ? `- Tampilkan kartu judul singkat di awal: "${o.judul}" + "${o.label}".\n` : ""}${kode ? `- **Visual dibuat sepenuhnya dengan kode** (tanpa Google Flow / AI gambar). Bangun tiap adegan sebagai ilustrasi vektor berlapis: SVG/div untuk langit, bangunan, jalan, pepohonan, kendaraan, siluet tokoh, dengan gradien, cahaya (lampu, senter, bulan), bayangan, kabut, dan partikel. Gunakan parallax antar lapisan supaya terasa sinematik. Buat tokoh sebagai komponen SVG yang dipakai ulang supaya desainnya konsisten di semua adegan. Kualitas setara video motion graphics premium, bukan slide statis: setiap adegan harus ada gerak.\n` : ""}- Gerak kamera halus pada gambar diam (zoom/geser, Ken Burns), transisi antar adegan.
-${o.p.format === "afiliasi" ? "- Gaya AFILIASI PRODUK (HYBRID E-COMMERCE PREMIUM): cerah, bersih, modern, dan terpercaya (palet krem/putih hangat dengan aksen kuning/oranye segar, TANPA efek horor). **ATURAN ANTI-HALUSINASI:** untuk adegan `pakaiProduk: true`, WAJIB tampilkan foto/video produk asli lewat `<Img>`/`<Video>` (`staticFile(...)`) — JANGAN pernah menggambar ulang wujud produk dengan SVG! Tampilkan foto produk asli dengan `objectFit: \"contain\"` di dalam kartu showcase studio yang rapi (latar belakang gradien bersih atau versi blur lembut dari fotonya, sudut membulat, bayangan lembut) agar foto produk 1:1 marketplace TIDAK terpotong pinggirannya. Tambahkan badge harga (jika ada di `DATA.produk.harga`), kartu poin keunggulan pop-up yang muncul mengikuti narasi, gerak zoom/melayang halus, dan tombol/panah CTA di adegan akhir (teks dari `DATA.produk.cta`, mis. \"Link produk di bio 👇\") di atas area subtitle. Adegan `pakaiProduk: false` (hook masalah & reaksi) digambar sebagai ilustrasi 2D modern yang cerah & ekspresif.\n" : ""}${o.p.format === "ide-bermanfaat" ? "- Gaya TUTORIAL / IDE BERMANFAAT: cerah, hangat, dan rapi. Kartu daftar alat & bahan (dengan perkiraan harga) yang muncul satu per satu, langkah bernomor besar (LANGKAH 1, 2, 3) yang mengikuti narasi, diagram cara kerja dari SVG (panah siklus, mis. kotoran lele → pupuk → akar kangkung → air bersih), perbandingan sebelum–sesudah, dan linimasa sampai hasil/panen. Objek digambar jelas dan mudah dikenali (ember, botol, tanaman, ikan). Kartu judul & watermark bergaya cerah. Tanpa efek horor.\n" : ""}${o.p.format === "ide-bermanfaat" || o.p.format === "afiliasi" ? "" : o.p.format === "cerita-horor" ? "- Suasana HOROR: vignette gelap, grain, lampu berkedip, kabut, warna dingin kebiruan/hijau, sedikit guncangan kamera di momen kaget, jumpscare ringan di klimaks (tanpa gore). Boleh overlay ala CCTV/VHS bila cocok." : "- Suasana hangat dan hidup sesuai format, teks yang enak dibaca."}
+${o.p.format === "afiliasi" ? "- Gaya AFILIASI PRODUK (HYBRID E-COMMERCE PREMIUM): cerah, bersih, modern, dan terpercaya (palet krem/putih hangat dengan aksen kuning/oranye segar, TANPA efek horor). **ATURAN ANTI-HALUSINASI:** untuk adegan `pakaiProduk: true`, WAJIB tampilkan foto/video produk asli lewat `<Img>`/`<Video>` (`staticFile(...)`) — JANGAN pernah menggambar ulang wujud produk dengan SVG! Tampilkan foto produk asli dengan `objectFit: \"contain\"` di dalam kartu showcase studio yang rapi (latar belakang gradien bersih atau versi blur lembut dari fotonya, sudut membulat, bayangan lembut) agar foto produk 1:1 marketplace TIDAK terpotong pinggirannya. Tambahkan badge harga (jika ada di `DATA.produk.harga`), kartu poin keunggulan pop-up yang muncul mengikuti narasi, gerak zoom/melayang halus, dan tombol/panah CTA di adegan akhir (teks dari `DATA.produk.cta`, mis. \"Link produk di bio 👇\") di atas area subtitle. Adegan `pakaiProduk: false` (hook masalah & reaksi) digambar sebagai ilustrasi 2D modern yang cerah & ekspresif. **PRODUK HARUS BERANIMASI, BUKAN SLIDE FOTO DIAM:** di setiap adegan produk, produk asli (pakai \`DATA.produk.potongan\` kalau ada, kalau tidak pakai fotonya di kartu) harus bergerak dan \"dipakai\": (1) masuk dengan pegas memantul (spring scale 0→1 + sedikit rotasi) atau meluncur dari samping; (2) melayang naik-turun pelan dengan bayangan lonjong di bawahnya yang ikut mengecil/membesar; (3) miring 3D tipis bolak-balik (perspective + rotateY ±8°) dan kilau cahaya diagonal yang menyapu permukaannya sekali-sekali; (4) DEMO CARA PAKAI dengan ilustrasi 2D di sekitarnya: tempel potongan produk ke tempatnya di adegan (mis. lampu di bawah rak lemari, botol di meja), tangan/tokoh 2D yang menyentuh/memasang/menekan produk, lalu efek hasilnya (cahaya menyala menyebar, air mengalir, debu hilang, garis gerak, partikel ✨) yang sinkron dengan kata di narasi; (5) callout keunggulan berupa label bulat dengan garis penunjuk ke bagian produk, muncul satu per satu mengikuti narasi; (6) sebelum–sesudah dengan pembagi geser kalau cocok. Boleh memperbesar, memutar, membalik horizontal, memotong sebagian, dan memberi bayangan/cahaya pada produk, TETAPI bentuk, warna, dan tulisan produk tidak boleh diubah atau digambar ulang. Tampilkan juga foto produk utuh minimal sekali (mis. kartu harga di adegan akhir) supaya penonton percaya barangnya sama persis.\n" : ""}${o.p.format === "ide-bermanfaat" ? "- Gaya TUTORIAL / IDE BERMANFAAT: cerah, hangat, dan rapi. Kartu daftar alat & bahan (dengan perkiraan harga) yang muncul satu per satu, langkah bernomor besar (LANGKAH 1, 2, 3) yang mengikuti narasi, diagram cara kerja dari SVG (panah siklus, mis. kotoran lele → pupuk → akar kangkung → air bersih), perbandingan sebelum–sesudah, dan linimasa sampai hasil/panen. Objek digambar jelas dan mudah dikenali (ember, botol, tanaman, ikan). Kartu judul & watermark bergaya cerah. Tanpa efek horor.\n" : ""}${o.p.format === "ide-bermanfaat" || o.p.format === "afiliasi" ? "" : o.p.format === "cerita-horor" ? "- Suasana HOROR: vignette gelap, grain, lampu berkedip, kabut, warna dingin kebiruan/hijau, sedikit guncangan kamera di momen kaget, jumpscare ringan di klimaks (tanpa gore). Boleh overlay ala CCTV/VHS bila cocok." : "- Suasana hangat dan hidup sesuai format, teks yang enak dibaca."}
 - Pakai skill Remotion yang tersedia untuk praktik terbaik.
 `;
 }
