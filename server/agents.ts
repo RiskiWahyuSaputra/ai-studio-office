@@ -24,6 +24,13 @@ const KONTEKS = (p: Project) =>
 Format kanal: ${FORMATS[p.format].nama} — ${FORMATS[p.format].ringkas}
 ${p.sumberVisual === "flow" ? "Video dibuat dari klip Google Veo (lewat Google Flow), tiap klip sekitar 8 detik" : "Video dianimasikan per adegan"}, vertikal 9:16, panjang tiap video ${ukuranDurasi(p).teks}.`;
 
+/** Ajakan afiliasi untuk caption: link di bio, plus nomor etalase kalau produk ini sudah masuk etalase. */
+function ctaAfiliasi(p: Project): string {
+  const dasar = p.produk?.cta?.trim() || "cek link produk di bio";
+  const nomor = p.produk?.nomor;
+  return nomor && !/keranjang/i.test(dasar) ? `${dasar}, cari nomor ${nomor} di etalase` : dasar;
+}
+
 /** Ringkas data produk asli untuk format afiliasi agar AI tidak mengarang spesifikasi. */
 function infoProduk(p: Project): string {
   if (p.format !== "afiliasi") return "";
@@ -384,10 +391,10 @@ Riset: ${JSON.stringify(r)}
 ${infoProduk(p)}
 Siapkan materi unggah per platform dalam bahasa Indonesia:
 - youtube.judul: maks 90 karakter, memancing klik tapi jujur, sertakan "#shorts".
-- youtube.deskripsi: 3–6 kalimat + fakta singkat${p.produk?.link ? ` + baris "Link produk: ${p.produk.link}"` : ""} + baris "${p.sumberVisual === "flow" ? "Video ini dibuat dengan AI (Google Veo)." : "Visual dan suara video ini dibuat dengan AI."}" + 3-5 hashtag.
+- youtube.deskripsi: 3–6 kalimat + fakta singkat${p.format === "afiliasi" ? ` + baris ajakan "${ctaAfiliasi(p)}"` : ""}${p.produk?.link ? ` + baris "Link produk: ${p.produk.link}"` : ""} + baris "${p.sumberVisual === "flow" ? "Video ini dibuat dengan AI (Google Veo)." : "Visual dan suara video ini dibuat dengan AI."}" + 3-5 hashtag.
 - youtube.tags: 8–15 tag tanpa tanda #.
-- tiktok.caption: maks 150 karakter${p.format === "afiliasi" ? ` (sertakan ajakan ${p.produk?.cta || "cek link produk di bio"})` : ""} + 4-6 hashtag (termasuk #fyp${p.format === "afiliasi" ? " #racunshopee #rekomendasibarang" : ""}).
-- instagram.caption: 2–4 kalimat, ajakan ${p.format === "afiliasi" ? (p.produk?.cta || "cek link produk di bio") : "komentar"}, lalu 8-15 hashtag.
+- tiktok.caption: maks 150 karakter${p.format === "afiliasi" ? ` (WAJIB sertakan ajakan: ${ctaAfiliasi(p)}; jangan menyebut keranjang kuning kecuali ajakannya memang begitu)` : ""} + 4-6 hashtag (termasuk #fyp${p.format === "afiliasi" ? " #racunshopee #rekomendasibarang" : ""}).
+- instagram.caption: 2–4 kalimat, ajakan ${p.format === "afiliasi" ? `${ctaAfiliasi(p)} (jangan menyebut keranjang kuning kecuali ajakannya memang begitu)` : "komentar"}, lalu 8-15 hashtag.
 - komentar: ${ATURAN_KOMENTAR}
 
 Balas JSON: {"youtube": {"judul": string, "deskripsi": string, "tags": string[]}, "tiktok": {"caption": string}, "instagram": {"caption": string}, "komentar": string[]}`);
