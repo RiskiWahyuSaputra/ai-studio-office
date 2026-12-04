@@ -8,7 +8,7 @@ import { SUARA, kunciTts, narasi as buatNarasi, suaraBawaan } from "../tts.ts";
 import { SUARA_LOKAL, bawaanLokal, narasiLokal, voxcpmTersedia } from "../voxcpm.ts";
 import { elevenTersedia } from "../elevenlabs.ts";
 import { infoKuota } from "../pemakaian.ts";
-import { agyTersedia, resetRancangan } from "../antigravity.ts";
+import { agyTersedia, pakaiAntigravity, resetRancangan } from "../antigravity.ts";
 import { mulaiGambar } from "../gambar.ts";
 import { FORMATS, GAYA, type Format, type Gaya, type Karakter, type ProdukAfiliasi } from "../../src/shared/types.ts";
 import { deteksiGenderProyek, deteksiGenderTeks, terapkanKarakter } from "../../src/shared/karakter.ts";
@@ -53,7 +53,7 @@ projects.get("/state", async (_req, res) => {
 });
 
 projects.get("/kuota", async (_req, res) => {
-  res.json(await infoKuota(agyTersedia(), kunciTts()));
+  res.json(await infoKuota(pakaiAntigravity(), kunciTts()));
 });
 
 function rapikanProduk(raw: unknown): ProdukAfiliasi | undefined {
