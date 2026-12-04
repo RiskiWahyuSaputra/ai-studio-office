@@ -539,6 +539,7 @@ panel.addEventListener("submit", async (ev) => {
             keunggulan: String(fd.get("produkKeunggulan") ?? "").trim() || undefined,
             cta: String(fd.get("produkCta") ?? "").trim() || undefined,
             link: String(fd.get("produkLink") ?? "").trim() || undefined,
+            tampilanProduk: fd.get("produkTampilan") === "foto" ? ("foto" as const) : undefined,
           }
         : undefined;
     const fotoInput = form.querySelector<HTMLInputElement>('input[name="produkFoto"]');

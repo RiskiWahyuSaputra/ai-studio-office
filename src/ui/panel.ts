@@ -210,6 +210,10 @@ function renderList(s: UiState): string {
           <span>Keunggulan utama produk</span>
           <textarea name="produkKeunggulan" rows="2" maxlength="1000" placeholder="mis. Muat stop kontak 6 lubang, anti berantakan, bagian atas bisa buat tatakan HP"></textarea>
         </label>
+        <label class="field"><span>Tampilan produk di video</span><select name="produkTampilan">
+            <option value="2d">Digambar 2D & diperagakan (seperti kartun)</option>
+            <option value="foto">Foto asli beranimasi (lebih nyata, untuk toko sendiri)</option>
+          </select></label>
         <label class="field">
           <span>Link afiliasi (opsional, untuk deskripsi YouTube)</span>
           <input name="produkLink" maxlength="500" placeholder="https://..." />
@@ -596,6 +600,10 @@ function sectionProduk(p: Project) {
         <label class="field"><span>Arahan CTA</span><input data-f="cta" maxlength="160" value="${esc(pr.cta ?? "")}" placeholder="mis. cek link produk di bio" /></label>
       </div>
       <label class="field"><span>Keunggulan utama</span><textarea data-f="keunggulan" rows="2" maxlength="1000">${esc(pr.keunggulan ?? "")}</textarea></label>
+      <label class="field"><span>Tampilan produk di video</span><select data-f="tampilanProduk">
+            <option value="2d">Digambar 2D & diperagakan (seperti kartun)</option>
+            <option value="foto"${pr.tampilanProduk === "foto" ? " selected" : ""}>Foto asli beranimasi (lebih nyata, untuk toko sendiri)</option>
+          </select></label>
       <label class="field"><span>Link afiliasi Shopee</span><input data-f="link" maxlength="500" value="${esc(pr.link ?? "")}" placeholder="https://s.shopee.co.id/..." /></label>
       <div class="row"><button class="btn btn-sm" data-action="simpan-produk">Simpan info produk</button></div>
     </div>

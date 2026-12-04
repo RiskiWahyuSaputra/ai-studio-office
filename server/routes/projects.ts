@@ -65,8 +65,9 @@ function rapikanProduk(raw: unknown): ProdukAfiliasi | undefined {
   const keunggulan = str("keunggulan", 1000) || undefined;
   const cta = str("cta", 160) || undefined;
   const link = str("link", 500) || undefined;
+  const tampilanProduk = o.tampilanProduk === "foto" ? ("foto" as const) : undefined;
   if (!nama && !harga && !keunggulan && !cta && !link) return undefined;
-  return { nama, harga, keunggulan, cta, link };
+  return { nama, harga, keunggulan, cta, link, tampilanProduk };
 }
 
 projects.post("/projects", async (req, res) => {

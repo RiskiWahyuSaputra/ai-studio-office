@@ -231,6 +231,8 @@ export interface ProdukAfiliasi {
   cta?: string;
   /** tautan afiliasi Shopee: ditampilkan di etalase link bio dan deskripsi YouTube */
   link?: string;
+  /** tampilan produk di video Full Antigravity: "2d" (bawaan) = digambar ulang 2D; "foto" = foto asli dianimasikan */
+  tampilanProduk?: "2d" | "foto";
   /** nomor tetap di etalase link bio ("cari nomor 3 di link bio") */
   nomor?: number;
   /** daftar nama file foto/video produk asli yang diunggah (di folder uploads/<id>/) */
