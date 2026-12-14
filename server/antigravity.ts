@@ -250,7 +250,8 @@ async function siapkanFolder(dir: string, o: OpsiAgy): Promise<{ berubah: boolea
           harga: o.p.produk.harga ?? "",
           keunggulan: o.p.produk.keunggulan ?? "",
           cta: o.p.produk.cta ?? "",
-          tampilan: o.p.produk.tampilanProduk ?? "2d",
+          // hanya ditulis kalau "foto", supaya sidik struktur rancangan lama (2D) tidak ikut berubah
+          ...(o.p.produk.tampilanProduk === "foto" ? { tampilan: "foto" } : {}),
           foto: fotoProduk,
           /** produk yang sama tanpa latar (PNG transparan), sejajar dengan foto; null = tidak ada */
           potongan: potonganProduk,
@@ -272,7 +273,11 @@ async function siapkanFolder(dir: string, o: OpsiAgy): Promise<{ berubah: boolea
   const struktur = sha(JSON.stringify({ judul: o.judul, label: o.label, produk: data.produk, adegan: adegan.map((a) => [a.no, a.media, a.jenis, a.pakaiProduk, a.teks, a.visual]) }));
   const fileStruktur = path.join(dir, ".struktur");
   const strukturLama = await fs.readFile(fileStruktur, "utf8").catch(() => "");
-  const berubah = strukturLama ? strukturLama !== struktur : lama !== "" && lama !== isiData;
+  // file .pertahankan = perubahan kecil (mis. harga atau beberapa kata narasi) cukup render ulang dengan rancangan yang ada
+  const filePertahankan = path.join(dir, ".pertahankan");
+  const pertahankan = existsSync(filePertahankan);
+  if (pertahankan) await fs.rm(filePertahankan, { force: true });
+  const berubah = pertahankan ? false : strukturLama ? strukturLama !== struktur : lama !== "" && lama !== isiData;
   await fs.writeFile(fileData, isiData);
   await fs.writeFile(fileStruktur, struktur);
 
