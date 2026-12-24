@@ -32,6 +32,10 @@ document.querySelector(".mode-toggle")?.addEventListener("click", (ev) => {
 });
 const panel = document.querySelector<HTMLElement>("#panel")!;
 const info = document.querySelector<HTMLElement>("#topbar-info")!;
+// tombol Keluar hanya tampil bila login aktif (di server)
+fetch("/api/sesi").then((r) => r.json()).then((s: { wajib?: boolean }) => {
+  if (s.wajib) document.querySelector<HTMLFormElement>("#keluar")!.hidden = false;
+}).catch(() => {});
 const toastBox = document.createElement("div");
 toastBox.className = "toasts";
 toastBox.setAttribute("role", "status");

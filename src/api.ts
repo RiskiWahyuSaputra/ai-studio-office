@@ -20,6 +20,9 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
     headers: body instanceof FormData || body === undefined ? undefined : { "content-type": "application/json" },
     body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
   });
+  if (res.status === 401 && (await fetch("/api/sesi").then((r) => r.json()).catch(() => ({ masuk: true }))).masuk === false) {
+    location.href = "/masuk";
+  }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data as { error?: string }).error ?? `Gagal (${res.status})`);

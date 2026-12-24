@@ -8,6 +8,7 @@ import { projects } from "./routes/projects.ts";
 import { kick } from "./pipeline.ts";
 import { lanjutkanGambarTertunda } from "./gambar.ts";
 import { namaModel } from "./ai.ts";
+import { pasangLogin } from "./masuk.ts";
 import "./stages.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -24,6 +25,9 @@ for (const p of listProjects().filter((x) => x.status === "jalan")) {
 }
 
 const app = express();
+// di server, nginx meneruskan IP asli pengunjung (untuk batas percobaan login)
+app.set("trust proxy", "loopback");
+pasangLogin(app);
 app.use(express.json({ limit: "2mb" }));
 
 app.get("/api/health", (_req, res) => {
