@@ -31,29 +31,19 @@ const MODEL_CADANGAN = process.env.AGY_MODEL_CADANGAN?.trim() || "gemini-4-neon-
 
 class KuotaAgyHabis extends Error {}
 
-/**
- * Perancang kode video: Claude Code (`claude -p`, langganan Claude) atau Antigravity (`agy`).
- * PERANCANG_VIDEO=claude|agy; kosong = Claude Code kalau terpasang, selain itu Antigravity.
- */
-const CLAUDE = process.env.CLAUDE_BIN || path.join(os.homedir(), ".local", "bin", "claude");
-const CLAUDE_MODEL = process.env.CLAUDE_MODEL?.trim() || undefined;
+/** Perancang kode video: hanya Antigravity (`agy`). */
 const bisaJalan = (bin: string) => existsSync(bin) && spawnSync(bin, ["--version"], { timeout: 15000 }).status === 0;
 
-let mesin: "claude" | "agy" | null | undefined;
-function mesinRancang(): "claude" | "agy" | null {
-  if (mesin === undefined) {
-    const pilih = process.env.PERANCANG_VIDEO?.trim().toLowerCase();
-    if (pilih === "agy") mesin = bisaJalan(AGY) ? "agy" : null;
-    else if (pilih === "claude") mesin = bisaJalan(CLAUDE) ? "claude" : null;
-    else mesin = bisaJalan(CLAUDE) ? "claude" : bisaJalan(AGY) ? "agy" : null;
-  }
+let mesin: "agy" | null | undefined;
+function mesinRancang(): "agy" | null {
+  if (mesin === undefined) mesin = bisaJalan(AGY) ? "agy" : null;
   return mesin;
 }
-/** Ada perancang kode video (Claude Code atau Antigravity) yang bisa dipakai. */
+/** Antigravity terpasang dan bisa dipakai untuk merancang video. */
 export const agyTersedia = () => mesinRancang() !== null;
 /** Perancangnya Antigravity (untuk meter kuota agy). */
 export const pakaiAntigravity = () => mesinRancang() === "agy";
-const nama = () => (mesinRancang() === "claude" ? "Claude Code" : "Antigravity");
+const nama = () => "Antigravity";
 
 export interface AdeganAgy {
   no: number;
@@ -112,13 +102,8 @@ export async function videoAntigravity(o: OpsiAgy): Promise<{ file: string; dura
     await agy(dir, promptRancang(o) + lanjutan, o.onStatus, true);
     if ((await fs.readFile(videoTsx, "utf8")).includes(PENANDA_KOSONG)) {
       const tegas = `${promptRancang(o)}${lanjutan}\n\nPENTING: percobaan sebelumnya selesai tanpa mengubah src/Video.tsx. Langsung tulis implementasi lengkap di src/Video.tsx sekarang.`;
-      if (mesinRancang() === "claude") {
-        o.onStatus?.("Claude Code belum menulis src/Video.tsx, mencoba ulang...");
-        await jalankanClaude(dir, tegas, o.onStatus, true);
-      } else {
-        o.onStatus?.("Antigravity belum menulis src/Video.tsx, mencoba ulang dengan Gemini...");
-        await jalankanAgy(dir, tegas, o.onStatus, true, MODEL_CADANGAN);
-      }
+      o.onStatus?.("Antigravity belum menulis src/Video.tsx, mencoba ulang dengan Gemini...");
+      await jalankanAgy(dir, tegas, o.onStatus, true, MODEL_CADANGAN);
     }
     if ((await fs.readFile(videoTsx, "utf8")).includes(PENANDA_KOSONG)) {
       const logAkhir = (await fs.readFile(path.join(dir, "agy-terakhir.log"), "utf8").catch(() => "")).trim().slice(-240);
@@ -349,9 +334,8 @@ function promptRancang(o: OpsiAgy): string {
   return `Kamu sutradara motion graphics untuk kanal PovQ. Baca BRIEF.md dan src/data.ts di folder ini, lalu tulis video Remotion yang sinematik dan memukau di src/Video.tsx (export const Video), mengikuti semua aturan teknis di BRIEF.md. Adegan tanpa media (jenis "kode") harus kamu gambar sendiri seluruhnya dengan kode (ilustrasi vektor berlapis, cahaya, partikel, tokoh SVG yang konsisten). Pakai skill Remotion. Jangan menjalankan npm, npx, atau render; aplikasi yang merender. Setelah selesai, balas ringkas apa saja yang kamu buat.`;
 }
 
-/** Jalankan perancang. Claude Code langsung; agy dengan model utama, kalau kuotanya habis, ulangi dengan model cadangan (Gemini). */
+/** Jalankan Antigravity dengan model utama; kalau kuotanya habis, ulangi dengan model cadangan (Gemini). */
 async function agy(dir: string, prompt: string, onStatus?: (pesan: string) => void, rancanganBaru = false): Promise<void> {
-  if (mesinRancang() === "claude") return jalankanClaude(dir, prompt, onStatus, rancanganBaru);
   try {
     await jalankanAgy(dir, prompt, onStatus, rancanganBaru, MODEL_UTAMA);
   } catch (e) {
@@ -397,63 +381,6 @@ function jalankanAgy(dir: string, prompt: string, onStatus?: (pesan: string) => 
       if (code === 0 && !gagal) return resolve();
       const pesan = hasil?.error || hasil?.response || out;
       reject(new Error(`agy berhenti (kode ${code}${hasil?.finished_reason ? `, ${hasil.finished_reason}` : hasil?.status ? `, ${hasil.status}` : ""}): ${pesan.slice(-300)}`));
-    });
-  });
-}
-
-/**
- * Claude Code tanpa antarmuka: hanya boleh membaca dan menulis file di folder kerja (plus skill Remotion),
- * tanpa Bash, jadi tidak bisa menjalankan npm atau render. Memakai login langganan Claude, bukan API key.
- */
-function jalankanClaude(dir: string, prompt: string, onStatus?: (pesan: string) => void, rancanganBaru = false): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const mulai = Date.now();
-    const args = [
-      "-p",
-      prompt,
-      "--output-format",
-      "json",
-      "--permission-mode",
-      "acceptEdits",
-      "--allowedTools",
-      "Read,Write,Edit,MultiEdit,Glob,Grep,Skill",
-      "--disallowedTools",
-      "Bash,WebFetch,WebSearch,Agent",
-      "--no-session-persistence",
-      ...(CLAUDE_MODEL ? ["--model", CLAUDE_MODEL] : []),
-    ];
-    // jangan ikut variabel sesi Claude Code lain / API key: pakai login langganan
-    const env = { ...process.env };
-    for (const k of ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "ANTHROPIC_API_KEY"]) delete env[k];
-    const ps = spawn(CLAUDE, args, { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"] });
-    let out = "";
-    ps.stdout.on("data", (d) => (out = (out + d).slice(-40000)));
-    ps.stderr.on("data", (d) => (out = (out + d).slice(-40000)));
-    const batas = setTimeout(() => ps.kill("SIGTERM"), BATAS_MENIT * 60_000);
-    const detak = setInterval(() => onStatus?.(`Claude Code merancang video (${Math.round((Date.now() - mulai) / 60000)} mnt)...`), 30000);
-    ps.on("error", (e) => {
-      clearTimeout(batas);
-      clearInterval(detak);
-      reject(new Error(`claude tidak bisa dijalankan: ${e.message}`));
-    });
-    ps.on("close", (code) => {
-      clearTimeout(batas);
-      clearInterval(detak);
-      let hasil: { is_error?: boolean; subtype?: string; result?: string; usage?: Record<string, number> } | null = null;
-      try {
-        hasil = JSON.parse(out.slice(out.indexOf("{")));
-      } catch {
-        /* bukan JSON (mis. belum login) */
-      }
-      const balasan = hasil?.result?.trim() ? hasil.result : out;
-      fs.writeFile(path.join(dir, "agy-terakhir.log"), balasan).catch(() => {});
-      const u = hasil?.usage ?? {};
-      const token = (u.input_tokens ?? 0) + (u.output_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
-      const gagal = code !== 0 || !hasil || Boolean(hasil.is_error);
-      catatAgy(token, rancanganBaru && !gagal);
-      if (!gagal) return resolve();
-      if (pesanKuota(balasan)) return reject(new KuotaAgyHabis(`Batas pemakaian Claude Code habis: ${balasan.slice(-200)}`));
-      reject(new Error(`claude berhenti (kode ${code}${hasil?.subtype ? `, ${hasil.subtype}` : ""}): ${balasan.slice(-300)}`));
     });
   });
 }
