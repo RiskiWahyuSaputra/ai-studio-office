@@ -176,13 +176,22 @@ async function siapkanFolder(dir: string, o: OpsiAgy): Promise<{ berubah: boolea
     if (!b || b.size !== a.size || b.mtimeMs < a.mtimeMs) await fs.copyFile(asal, tujuan);
   };
 
+  // Media adegan bisa sudah dihapus saat tahap ini berjalan (mis. foto produk dihapus tepat setelah tahap disetujui).
+  // Adegan produk pindah ke foto produk lain yang masih ada; selain itu adegan digambar dengan kode.
+  const produkAda = (o.p.produk?.foto ?? []).map((f) => path.join(o.dirProyek, path.basename(f))).filter((f) => existsSync(f));
+  const jenisDari = (f: string) => (/\.(mp4|mov|webm|mkv|m4v)$/i.test(f) ? "video" : "gambar");
   let mulai = 0;
   const adegan = [];
   for (const a of o.adegan) {
     let media: string | null = null;
-    if (a.media) {
-      media = `adegan-${a.no}${path.extname(a.media).toLowerCase() || (a.jenis === "video" ? ".mp4" : ".jpg")}`;
-      await salin(a.media, media);
+    let jenis = a.jenis;
+    let asalMedia = a.media && existsSync(a.media) ? a.media : undefined;
+    if (a.media && !asalMedia && a.pakaiProduk && produkAda.length) asalMedia = produkAda[(a.no - 1) % produkAda.length];
+    if (a.media && !asalMedia) jenis = "kode";
+    else if (asalMedia && asalMedia !== a.media) jenis = jenisDari(asalMedia);
+    if (asalMedia) {
+      media = `adegan-${a.no}${path.extname(asalMedia).toLowerCase() || (jenis === "video" ? ".mp4" : ".jpg")}`;
+      await salin(asalMedia, media);
     }
     let narasi: string | null = null;
     if (a.narasi) {
@@ -192,7 +201,7 @@ async function siapkanFolder(dir: string, o: OpsiAgy): Promise<{ berubah: boolea
     adegan.push({
       no: a.no,
       media,
-      jenis: a.jenis,
+      jenis,
       mulaiFrame: mulai,
       durasiFrame: a.durasiFrame,
       narasi: narasi ? { file: narasi, mulaiDetikDalamAdegan: a.mulaiNarasi } : null,

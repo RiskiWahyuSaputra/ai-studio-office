@@ -98,10 +98,15 @@ media.delete("/projects/:id/produk/:file", async (req, res) => {
   const file = path.basename(String(req.params.file));
   if (!p) return void res.status(404).json({ error: "Proyek tidak ditemukan" });
   if (!p.produk?.foto?.includes(file)) return void res.status(404).json({ error: "Foto produk tidak ditemukan" });
+  // tahap yang sedang jalan masih memakai foto ini; menghapusnya sekarang membuat tahap itu gagal
+  if (p.status === "jalan") return void res.status(400).json({ error: "Tunggu tahap yang sedang jalan selesai, baru hapus foto produk" });
   const hasil = await updateProject(p.id, (x) => {
     if (x.produk?.foto) x.produk.foto = x.produk.foto.filter((f) => f !== file);
-    for (const a of x.adegan ?? []) if (a.klip === file) a.klip = undefined;
-    addLog(x, "Kamu", `Menghapus aset produk ${file}`);
+    let kosong = 0;
+    for (const a of x.adegan ?? []) if (a.klip === file) { a.klip = undefined; kosong++; }
+    // adegan produk yang kehilangan foto langsung diisi foto produk lain yang masih ada
+    const diisi = kosong ? pasangFotoProduk(x) : 0;
+    addLog(x, "Kamu", `Menghapus aset produk ${file}${diisi ? ` (${diisi} adegan dipindah ke foto produk lain)` : ""}`);
   });
   hapusFile(p.id, file);
   res.json(hasil);
