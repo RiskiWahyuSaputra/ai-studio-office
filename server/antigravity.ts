@@ -29,11 +29,11 @@ const BATAS_MENIT = Number(process.env.AGY_TIMEOUT_MENIT) || 45;
 const MODEL_UTAMA = process.env.AGY_MODEL?.trim() || undefined;
 const MODEL_CADANGAN = process.env.AGY_MODEL_CADANGAN?.trim() || "gemini-4-neon-high";
 /**
- * Mode eksekusi agy. Bawaan "accept-edits": boleh menulis file di folder rancangan tanpa ditanya, perintah terminal tetap ditolak.
- * Tanpa ini, di mesin tanpa sandbox terminal (mis. server) agy jatuh ke mode standar yang meminta persetujuan setiap menulis file,
- * dan karena dijalankan tanpa layar semua permintaan itu ditolak sehingga src/Video.tsx tidak pernah ditulis.
+ * Mode eksekusi agy (AGY_MODE). Kosong = bawaan agy (auto bila ada sandbox terminal, seperti di laptop).
+ * Server tanpa sandbox terminal: isi AGY_MODE=accept-edits agar agy boleh menulis file rancangan tanpa ditanya;
+ * tanpa itu, di mode standar semua penulisan file ditolak karena agy berjalan tanpa layar.
  */
-const MODE_AGY = process.env.AGY_MODE?.trim() || "accept-edits";
+const MODE_AGY = process.env.AGY_MODE?.trim() || "";
 
 class KuotaAgyHabis extends Error {}
 
@@ -346,7 +346,7 @@ ${o.p.format === "afiliasi" ? "- Gaya AFILIASI PRODUK (HYBRID E-COMMERCE PREMIUM
 }
 
 function promptRancang(o: OpsiAgy): string {
-  return `Kamu sutradara motion graphics untuk kanal PovQ. Baca BRIEF.md dan src/data.ts di folder ini, lalu tulis video Remotion yang sinematik dan memukau di src/Video.tsx (export const Video), mengikuti semua aturan teknis di BRIEF.md. Adegan tanpa media (jenis "kode") harus kamu gambar sendiri seluruhnya dengan kode (ilustrasi vektor berlapis, cahaya, partikel, tokoh SVG yang konsisten). Pakai skill Remotion. Jangan menjalankan npm, npx, atau render; aplikasi yang merender. Setelah selesai, balas ringkas apa saja yang kamu buat.`;
+  return `Kamu sutradara motion graphics untuk kanal PovQ. Baca BRIEF.md dan src/data.ts di folder ini, lalu tulis video Remotion yang sinematik dan memukau di src/Video.tsx (export const Video), mengikuti semua aturan teknis di BRIEF.md. Adegan tanpa media (jenis "kode") harus kamu gambar sendiri seluruhnya dengan kode (ilustrasi vektor berlapis, cahaya, partikel, tokoh SVG yang konsisten). Pakai skill Remotion. JANGAN memakai terminal/perintah shell sama sekali (termasuk ls, cat, npm, npx, atau render): perintah terminal tidak diizinkan di sini dan akan menghentikan pekerjaanmu. Baca file dengan tool baca file dan tulis dengan tool tulis/ubah file; aplikasi yang merender. Setelah selesai, balas ringkas apa saja yang kamu buat.`;
 }
 
 /** Jalankan Antigravity dengan model utama; kalau kuotanya habis, ulangi dengan model cadangan (Gemini). */
@@ -366,7 +366,7 @@ function jalankanAgy(dir: string, prompt: string, onStatus?: (pesan: string) => 
   return new Promise((resolve, reject) => {
     const mulai = Date.now();
     // keluaran JSON memuat jumlah token yang terpakai (dicatat untuk panel kuota)
-    const args = ["-p", prompt, "--print-timeout", `${BATAS_MENIT}m`, "--output-format", "json", "--mode", MODE_AGY, ...(model ? ["--model", model] : [])];
+    const args = ["-p", prompt, "--print-timeout", `${BATAS_MENIT}m`, "--output-format", "json", ...(MODE_AGY ? ["--mode", MODE_AGY] : []), ...(model ? ["--model", model] : [])];
     const ps = spawn(AGY, args, { cwd: dir, env: process.env });
     let out = "";
     ps.stdout.on("data", (d) => (out = (out + d).slice(-20000)));
