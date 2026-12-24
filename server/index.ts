@@ -13,6 +13,8 @@ import "./stages.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const PROD = process.env.NODE_ENV === "production";
+// di server isi HOST=127.0.0.1 agar aplikasi hanya bisa dibuka lewat nginx, bukan langsung dari internet
+const HOST = process.env.HOST?.trim() || undefined;
 
 await loadDb();
 
@@ -57,8 +59,10 @@ if (PROD) {
   app.use(vite.middlewares);
 }
 
-app.listen(PORT, () => {
+const onListen = () => {
   console.log(`Kantor PovQ buka di http://localhost:${PORT} (otak karyawan: ${namaModel()})`);
   kick();
   lanjutkanGambarTertunda();
-});
+};
+if (HOST) app.listen(PORT, HOST, onListen);
+else app.listen(PORT, onListen);
