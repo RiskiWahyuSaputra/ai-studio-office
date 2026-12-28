@@ -339,6 +339,9 @@ function renderSettings(s: UiState): string {
         </select>
       </label>
       <label class="check"><input type="checkbox" name="efekSuara" ${st.efekSuara ? "checked" : ""} /> Efek suara per format (horor: suara lebih berat & bergema + dengung latar mencekam)</label>
+      <label class="field"><span>Watermark di pojok kanan atas video</span>
+        <input name="watermark" maxlength="30" value="${esc(st.watermark ?? "PovQ")}" placeholder="kosongkan = tanpa watermark" />
+      </label>
       <label class="field"><span>Mesin video</span>
         <select name="mesinVideo">
           <option value="template" ${st.mesinVideo !== "antigravity" ? "selected" : ""}>Template bawaan (cepat)</option>

@@ -41,6 +41,7 @@ const defaultSettings = (): Settings => ({
   mesinGambar: "otomatis",
   efekSuara: true,
   mesinVideo: "template",
+  watermark: "PovQ",
   jadwal: { aktif: false, tiapHari: 2, jam: "19:00", platform: ["youtube", "tiktok", "instagram", "facebook"] },
 });
 

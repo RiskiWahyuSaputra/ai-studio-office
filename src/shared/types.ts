@@ -400,6 +400,8 @@ export interface Settings {
   /** template bawaan, atau dirancang khusus oleh agen Antigravity (agy) */
   mesinVideo: "template" | "antigravity";
   jadwal: JadwalUnggah;
+  /** tulisan kecil di pojok kanan atas video (nama kanal/brand) */
+  watermark: string;
 }
 
 export type Activity =

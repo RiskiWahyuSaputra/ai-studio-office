@@ -34,7 +34,7 @@ export const Cerita = (props: PropsCerita) => {
       {props.latar ? <Audio src={props.latar.src} volume={props.latar.volume} name="Suasana latar" /> : null}
       <Vignette kuat={props.suasana === "horor"} />
       {props.suasana === "horor" ? <Grain /> : null}
-      <Watermark />
+      {(props.watermark ?? "PovQ") ? <Watermark teks={props.watermark ?? "PovQ"} /> : null}
       {props.label || props.judul ? (
         <Sequence durationInFrames={Math.round(2.2 * props.fps)} name="Kartu judul">
           <KartuJudul judul={props.judul} label={props.label} aksen={WARNA_AKSEN[props.suasana]} />
@@ -340,7 +340,7 @@ const Subtitle = ({ kata, aksen }: { kata: KataWaktu[]; aksen: string }) => {
   );
 };
 
-const Watermark = () => (
+const Watermark = ({ teks }: { teks: string }) => (
   <AbsoluteFill style={{ alignItems: "flex-end", padding: "70px 56px", pointerEvents: "none" }}>
     <div
       style={{
@@ -356,7 +356,7 @@ const Watermark = () => (
       }}
     >
       <span style={{ width: 26, height: 26, background: "#f2b33d", boxShadow: "5px 5px 0 #a86f12", display: "inline-block" }} />
-      PovQ
+      {teks}
     </div>
   </AbsoluteFill>
 );

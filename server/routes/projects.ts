@@ -364,6 +364,7 @@ projects.patch("/settings", async (req, res) => {
   if (typeof b.narasiTts === "boolean") patch.narasiTts = b.narasiTts;
   if (typeof b.efekSuara === "boolean") patch.efekSuara = b.efekSuara;
   if (b.mesinVideo === "template" || b.mesinVideo === "antigravity") patch.mesinVideo = b.mesinVideo;
+  if (typeof b.watermark === "string") patch.watermark = b.watermark.replace(/\s+/g, " ").trim().slice(0, 30);
   if (b.jadwal && typeof b.jadwal === "object") {
     const j = b.jadwal;
     const lama = getSettings().jadwal;

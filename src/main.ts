@@ -614,6 +614,7 @@ panel.addEventListener("submit", async (ev) => {
           efekSuara: fd.get("efekSuara") === "on",
           mesinSuara: fd.get("mesinSuara") === "gemini" ? "gemini" : "voxcpm",
           mesinVideo: fd.get("mesinVideo") === "antigravity" ? "antigravity" : "template",
+          watermark: String(fd.get("watermark") ?? ""),
           mesinGambar: fd.get("mesinGambar") === "manual" ? "manual" : "otomatis",
           volumeKlip: Math.min(100, Math.max(0, num("volumeKlip"))) / 100,
         }),

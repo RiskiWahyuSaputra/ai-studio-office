@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { buatSrt, probe, projectDir, render as renderFfmpeg } from "./editor.ts";
+import { getSettings } from "./store.ts";
 import { renderCerita } from "./remotion.ts";
 import { agyTersedia, videoAntigravity } from "./antigravity.ts";
 import { buatLatar, efekNarasi } from "./suarafx.ts";
@@ -131,6 +132,7 @@ export async function rakit(
     label: o.label ?? "",
     suasana: SUASANA[p.format],
     subtitle: o.subtitle,
+    watermark: getSettings().watermark ?? "PovQ",
     adegan: adegan.map((a, i) => ({
       media: a.klip ? url(a.klip) : "",
       jenis: info[i].gambar ? "gambar" : "video",

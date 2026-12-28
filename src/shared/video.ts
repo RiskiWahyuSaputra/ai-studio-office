@@ -42,6 +42,8 @@ export interface PropsCerita {
   label?: string;
   suasana: "horor" | "ceria" | "hangat";
   subtitle: boolean;
+  /** tulisan di pojok kanan atas; kosong = tanpa watermark */
+  watermark?: string;
   /** suasana latar (drone/angin) sepanjang video */
   latar: { src: string; volume: number } | null;
   adegan: AdeganVideo[];
