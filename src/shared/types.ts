@@ -351,6 +351,8 @@ export interface Project {
   antrean?: { masuk: string; tayang?: string; selesai?: string; kabarGagal?: boolean };
   /** dibuat lewat bot Telegram: kabar video siap/tayang dikirim ke sana */
   dariTelegram?: boolean;
+  /** id pesan progres di Telegram yang diperbarui tiap tahap (dihapus setelah selesai/gagal) */
+  telegramProgres?: number;
   /** proyek produksi yang sudah dipecah: id proyek tiap part */
   dipecahMenjadi?: string[];
   /** data produk asli untuk format afiliasi */

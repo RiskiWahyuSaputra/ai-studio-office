@@ -21,7 +21,7 @@ import { deskripsiGaleri, dirGaleri, isiGaleri, type ItemGaleri } from "./galeri
 import { kick } from "./pipeline.ts";
 import { pasangFotoProduk } from "./stages.ts";
 import { addLog, createProject, getProject, getSettings, listProjects, updateProject } from "./store.ts";
-import { NAMA_PLATFORM, type Project, type ProdukAfiliasi } from "../src/shared/types.ts";
+import { NAMA_PLATFORM, STAGES, type Project, type ProdukAfiliasi } from "../src/shared/types.ts";
 
 const token = () => process.env.TELEGRAM_BOT_TOKEN?.trim() ?? "";
 const chatPemilik = () => process.env.TELEGRAM_CHAT_ID?.trim() ?? "";
@@ -66,7 +66,7 @@ async function panggil<T>(metode: string, body: Record<string, unknown> | FormDa
 type Tombol = { text: string; callback_data: string }[][];
 
 const kirim = (chat: string | number, teks: string, tombol?: Tombol) =>
-  panggil("sendMessage", { chat_id: chat, text: teks.slice(0, 4000), disable_web_page_preview: true, ...(tombol ? { reply_markup: { inline_keyboard: tombol } } : {}) });
+  panggil<{ message_id: number }>("sendMessage", { chat_id: chat, text: teks.slice(0, 4000), disable_web_page_preview: true, ...(tombol ? { reply_markup: { inline_keyboard: tombol } } : {}) });
 
 async function kirimVideo(chat: string, file: string, teks: string, tombol?: Tombol) {
   if (!fs.existsSync(file) || fs.statSync(file).size > MAKS_VIDEO) {
@@ -99,6 +99,90 @@ async function teruskanKabar(k: Kabar) {
   const tombol = k.proyekId ? tombolProyek(k.proyekId) : undefined;
   if (k.video) await kirimVideo(chat, k.video, k.teks, tombol?.length ? tombol : undefined);
   else await kirim(chat, k.teks, tombol?.length ? tombol : undefined);
+}
+
+// ---------- progres pesanan: satu pesan per video, diperbarui tiap tahap dengan perkiraan selesai ----------
+
+const MENIT = 60_000;
+const TAHAP_TAMPIL = ["riset", "naskah", "storyboard", "render", "edit", "paket"] as const;
+const urutanTahap = (s: string) => STAGES.findIndex((x) => x.id === s);
+const jamWib = (ms: number) => new Date(ms).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" });
+
+/** Lama rata-rata (median) dari pesanan sampai video jadi, dari proyek Antigravity sebelumnya. */
+function perkiraanMenit(): number {
+  const lama = listProjects()
+    .filter((p) => p.sumberVisual === "antigravity" && p.video?.dibuat && !p.seri)
+    .map((p) => (new Date(p.video!.dibuat).getTime() - new Date(p.dibuat).getTime()) / MENIT)
+    .filter((m) => m > 3 && m < 240)
+    .slice(0, 10)
+    .sort((a, b) => a - b);
+  return lama.length ? Math.round(Math.min(90, Math.max(15, lama[Math.floor(lama.length / 2)]))) : 35;
+}
+
+const selesaiDibuat = (p: Project) => urutanTahap(p.tahap) >= urutanTahap("unggah") && Boolean(p.video);
+
+/** Perkiraan jam selesai: pesanan yang lebih dulu dikerjakan dulu (tahap edit/render bergiliran). */
+function perkiraanSelesai(p: Project): number {
+  const menit = perkiraanMenit();
+  const sebelum = listProjects().filter(
+    (x) => x.dariTelegram && x.id !== p.id && x.dibuat < p.dibuat && !selesaiDibuat(x) && x.status !== "gagal",
+  ).length;
+  return new Date(p.dibuat).getTime() + menit * (1 + 0.8 * sebelum) * MENIT;
+}
+
+export function teksProgres(p: Project): string {
+  const judul = `${p.produk?.nama ?? p.ide}${p.ide && p.ide !== p.produk?.nama ? ` · ${p.ide}` : ""}`;
+  if (selesaiDibuat(p)) {
+    const menit = Math.round((new Date(p.video!.dibuat).getTime() - new Date(p.dibuat).getTime()) / MENIT);
+    return `✅ ${judul}\nVideo selesai dalam ${menit} menit${p.paket ? "" : ", caption menyusul"}.`;
+  }
+  const sekarang = urutanTahap(p.tahap);
+  const baris = TAHAP_TAMPIL.map((id) => {
+    const nama = STAGES.find((x) => x.id === id)!.nama;
+    const i = urutanTahap(id);
+    if (i < sekarang) return `✅ ${nama}`;
+    if (i > sekarang) return `⬜ ${nama}`;
+    if (p.status === "gagal") return `❌ ${nama}: gagal`;
+    const sejak = p.log.at(-1)?.waktu;
+    const lama = sejak ? Math.max(0, Math.round((Date.now() - new Date(sejak).getTime()) / MENIT)) : 0;
+    const ket = id === "edit" ? "suara, rancangan & render video" : "";
+    return `⏳ ${nama}${ket ? `: ${ket}` : ""}${p.status === "jalan" && lama ? ` (${lama} mnt)` : p.status === "antre" ? " (menunggu giliran)" : ""}`;
+  });
+  if (p.status === "gagal") return `❌ ${judul}\n${baris.join("\n")}\n\n${(p.galat ?? "").slice(0, 200)}\nBuka Kantor untuk mencoba ulang.`;
+  const eta = perkiraanSelesai(p);
+  const sisa = Math.round((eta - Date.now()) / MENIT);
+  const kapan = sisa > 1 ? `± ${jamWib(eta)} WIB (sekitar ${sisa} menit lagi)` : "sebentar lagi, sedikit lebih lama dari perkiraan";
+  return `⏳ ${judul}\n${baris.join("\n")}\n\nPerkiraan selesai: ${kapan}`;
+}
+
+const progresTerakhir = new Map<string, string>();
+
+/** Kirim pesan progres baru untuk pesanan ini. */
+async function mulaiProgres(chat: string | number, id: string) {
+  const p = getProject(id);
+  if (!p) return;
+  const teks = teksProgres(p);
+  const m = await kirim(chat, teks);
+  progresTerakhir.set(id, teks);
+  await updateProject(id, (x) => void (x.telegramProgres = m.message_id));
+}
+
+/** Perbarui pesan progres yang berubah; berhenti setelah video jadi atau gagal. */
+async function perbaruiProgres() {
+  const chat = chatPemilik();
+  if (!chat) return;
+  for (const p of listProjects().filter((x) => x.dariTelegram && x.telegramProgres)) {
+    const teks = teksProgres(p);
+    if (progresTerakhir.get(p.id) === teks) continue;
+    progresTerakhir.set(p.id, teks);
+    await panggil("editMessageText", { chat_id: chat, message_id: p.telegramProgres, text: teks }).catch((e) => {
+      if (!/not modified/i.test((e as Error).message)) console.warn(`[telegram] ${(e as Error).message}`);
+    });
+    if (selesaiDibuat(p) || p.status === "gagal") {
+      progresTerakhir.delete(p.id);
+      await updateProject(p.id, (x) => void (x.telegramProgres = undefined));
+    }
+  }
 }
 
 // ---------- galeri produk ----------
@@ -210,6 +294,7 @@ Balas JSON: {"nama": string, "harga": string, "link": string, "keunggulan": stri
     chat,
     `✅ Pesanan dibuat: ${nama}${r.arahan ? `\nSudut: ${r.arahan}` : ""}${r.harga ? `\nHarga: Rp${r.harga}` : "\nHarga: belum ada (tulis di keterangan berikutnya, mis. \"250rb\")"}${link ? "" : "\nLink: belum ada, isi di Kantor supaya masuk etalase"}\n\nDeskripsi dari AI:\n${r.keunggulan}\n\n${keteranganAntrean(p.id)}`,
   );
+  await mulaiProgres(chat, p.id);
 }
 
 function keteranganAntrean(id: string): string {
@@ -292,18 +377,21 @@ Balas JSON: {"produk": number, "terlarang": boolean, "harga": string, "link": st
   if (!pilih.keunggulan && pilih.galeri) await kirim(chat, `✍️ Menulis deskripsi ${pilih.nama} dari fotonya...`);
   const keunggulan = pilih.galeri ? await deskripsiGaleri(pilih.galeri) : pilih.keunggulan;
   const arahan = (r.arahan?.length ? r.arahan : [""]).slice(0, 5);
+  const baru: string[] = [];
   for (const a of arahan) {
-    await buatProyek(
+    const p = await buatProyek(
       { nama: pilih.nama, harga, link, keunggulan, cta: "cek link produk di bio", tampilanProduk: pilih.tampilan ?? "foto", sumberGaleri: pilih.galeri?.file },
       a.trim().slice(0, 300),
       pilih.foto.map((file) => ({ file })),
     );
+    baru.push(p.id);
   }
   const terakhir = daftarAntrean().at(-1);
   await kirim(
     chat,
     `✅ ${arahan.length} video ${pilih.nama} dipesan:\n${arahan.map((a) => `• ${a.trim() || "sudut bebas"}`).join("\n")}\n\nHarga: ${harga ? `Rp${harga}` : "belum ada (tulis di perintah, mis. 250rb)"}${link ? "" : "\nLink: belum ada, isi di Kantor supaya masuk etalase"}${keunggulan ? `\n\nDeskripsi:\n${keunggulan}` : ""}\n\n${terakhir ? keteranganAntrean(terakhir.id) : ""}`,
   );
+  for (const id of baru) await mulaiProgres(chat, id);
 }
 
 async function tombolDitekan(q: NonNullable<Update["callback_query"]>) {
@@ -373,6 +461,7 @@ async function tangani(u: Update) {
 export function mulaiTelegram() {
   if (!telegramAktif()) return;
   dengarKabar(teruskanKabar);
+  setInterval(() => void perbaruiProgres().catch((e) => console.warn(`[telegram] ${(e as Error).message}`)), MENIT);
   let offset = 0;
   const putar = async () => {
     for (;;) {
