@@ -1,10 +1,9 @@
 /**
  * Bot Telegram untuk memesan video afiliasi dari HP.
  *
- *  - Kirim foto produk (boleh beberapa sekaligus) + keterangan, mis. "LVN Collagenia, sudut hitung harga per saset":
- *    produk baru dibuat, deskripsinya ditulis AI dari foto, lalu masuk antrean tayang otomatis.
- *  - Kirim teks saja, mis. "buat video LVN Collagenia sudut kado hari ibu": produk yang sudah ada di Kantor
- *    (foto, harga, link, deskripsi) dipakai ulang untuk video baru.
+ *  - Cukup perintah teks, mis. "buat video LVN Collagenia 250rb sudut kado hari ibu": foto diambil dari galeri
+ *    produk (server/galeri.ts), deskripsi ditulis AI dari fotonya, lalu masuk antrean tayang otomatis.
+ *  - Produk di luar galeri: kirim fotonya + keterangan.
  *  - /produk, /antrean, /bantuan.
  *
  * Video yang sudah jadi dikirim ke chat ini, begitu juga kabar setelah tayang.
@@ -18,6 +17,7 @@ import { projectDir } from "./editor.ts";
 import { activity } from "./events.ts";
 import { aturAntrean, daftarAntrean, detak, waktuWib } from "./jadwal.ts";
 import { dengarKabar, type Kabar } from "./kabar.ts";
+import { deskripsiGaleri, dirGaleri, isiGaleri, type ItemGaleri } from "./galeri.ts";
 import { kick } from "./pipeline.ts";
 import { pasangFotoProduk } from "./stages.ts";
 import { addLog, createProject, getProject, getSettings, listProjects, updateProject } from "./store.ts";
@@ -101,23 +101,35 @@ async function teruskanKabar(k: Kabar) {
   else await kirim(chat, k.teks, tombol?.length ? tombol : undefined);
 }
 
-// ---------- galeri produk: produk afiliasi yang fotonya sudah tersimpan di Kantor ----------
+// ---------- galeri produk ----------
 
-interface ProdukGaleri {
+interface Calon {
   nama: string;
-  dari: Project;
+  harga?: string;
+  link?: string;
+  keunggulan?: string;
+  /** foto (path absolut) */
+  foto: string[];
+  /** file di folder galeri produk; deskripsi AI ditulis dari foto ini kalau belum ada */
+  galeri?: ItemGaleri;
+  tampilan?: "2d" | "foto";
 }
 
-/** Satu entri per nama produk, dari proyek terbaru yang masih punya foto. */
-export function galeriProduk(): ProdukGaleri[] {
-  const per = new Map<string, ProdukGaleri>();
+/** Folder galeri produk + produk proyek lama yang fotonya bukan dari galeri (mis. dikirim lewat Telegram). */
+export function galeriProduk(): Calon[] {
+  const daftar: Calon[] = isiGaleri()
+    .filter((g) => !g.terlarang)
+    .map((g) => ({ nama: g.nama, harga: g.harga, link: g.link, keunggulan: g.keunggulan, foto: [g.path], galeri: g }));
+  const ada = new Set(daftar.map((c) => c.nama.toLowerCase()));
   for (const p of listProjects()) {
     const pr = p.produk;
-    if (p.format !== "afiliasi" || !pr?.nama || !pr.foto?.some((f) => fs.existsSync(path.join(projectDir(p.id), f)))) continue;
-    const k = pr.nama.trim().toLowerCase();
-    if (!per.has(k)) per.set(k, { nama: pr.nama.trim(), dari: p });
+    if (p.format !== "afiliasi" || !pr?.nama || pr.sumberGaleri || ada.has(pr.nama.trim().toLowerCase())) continue;
+    const foto = (pr.foto ?? []).map((f) => path.join(projectDir(p.id), f)).filter((f) => /\.(jpe?g|png|webp)$/i.test(f) && fs.existsSync(f));
+    if (!foto.length) continue;
+    ada.add(pr.nama.trim().toLowerCase());
+    daftar.push({ nama: pr.nama.trim(), harga: pr.harga, link: pr.link, keunggulan: pr.keunggulan, foto, tampilan: pr.tampilanProduk });
   }
-  return [...per.values()].sort((a, b) => a.nama.localeCompare(b.nama));
+  return daftar.sort((a, b) => a.nama.localeCompare(b.nama));
 }
 
 /** Buat proyek afiliasi baru, salin fotonya, lalu masukkan antrean tayang otomatis. */
@@ -209,27 +221,36 @@ function keteranganAntrean(id: string): string {
 
 // ---------- teks masuk ----------
 
-const BANTUAN = `Cara pesan video:
-📸 Kirim foto produk (boleh beberapa) + keterangan, mis.
-"LVN Collagenia 250rb, sudut hitung harga per saset"
-→ produk baru, deskripsi ditulis AI dari foto.
+const BANTUAN = `Cukup ketik perintah, foto produk diambil dari galeri Kantor. Contoh:
+"buat video LVN Collagenia 250rb sudut kado hari ibu"
+"bikin 3 video LVN Day Cream: kulit kusam, kerja kantoran, harga per hari"
+"video Spirulina"
 
-💬 Atau teks saja untuk produk yang sudah tersimpan, mis.
-"buat video LVN Collagenia sudut kado hari ibu"
-"bikin 3 video LVN Calsi: anak susah makan, lansia, harga per saset"
+Harga boleh ditulis di perintah (mis. 250rb); kalau tidak, dipakai harga yang tersimpan.
 
 Perintah:
-/produk — daftar produk tersimpan
+/produk — semua produk di galeri
+/produk lvn — cari produk
 /antrean — antrean tayang
-/bantuan — pesan ini`;
+/bantuan — pesan ini
+
+(Produk baru di luar galeri: kirim fotonya + nama.)`;
+
+/** Daftar produk untuk dibaca di Telegram (dibatasi supaya muat satu pesan). */
+function daftarProduk(g: Calon[], cari: string): string {
+  const kata = cari.toLowerCase().split(/\s+/).filter(Boolean);
+  const cocok = kata.length ? g.filter((c) => kata.every((k) => c.nama.toLowerCase().includes(k))) : g;
+  if (!cocok.length) return `Tidak ada produk yang cocok dengan "${cari}".`;
+  const baris = cocok.slice(0, 80).map((c) => `• ${c.nama}${c.harga ? ` (Rp${c.harga})` : ""}`);
+  return `${cocok.length} produk${kata.length ? ` cocok "${cari}"` : " di galeri"}:\n${baris.join("\n")}${cocok.length > 80 ? `\n…dan ${cocok.length - 80} lagi. Persempit, mis. /produk lvn` : ""}`;
+}
 
 async function pesananTeks(chat: number, teks: string) {
   const t = teks.trim();
   if (/^\/(start|bantuan|help)\b/i.test(t)) return void (await kirim(chat, BANTUAN));
-  if (/^\/produk\b/i.test(t)) {
-    const g = galeriProduk();
-    return void (await kirim(chat, g.length ? `Produk tersimpan:\n${g.map((x, i) => `${i + 1}. ${x.nama}`).join("\n")}\n\nKetik mis. "buat video ${g[0].nama} sudut ..."` : "Belum ada produk. Kirim foto produk + namanya dulu."));
-  }
+  const g = galeriProduk();
+  const mProduk = t.match(/^\/produk\b\s*(.*)$/i);
+  if (mProduk) return void (await kirim(chat, g.length ? daftarProduk(g, mProduk[1]) : `Galeri produk kosong. Salin foto produk ke folder ${dirGaleri()} di server.`));
   if (/^\/antrean\b/i.test(t)) {
     const a = daftarAntrean();
     if (!a.length) return void (await kirim(chat, "Antrean kosong."));
@@ -241,33 +262,48 @@ async function pesananTeks(chat: number, teks: string) {
     ));
   }
 
-  const g = galeriProduk();
-  const r = await generateJson<{ produk: number; arahan: string[] }>(
+  const terlarang = isiGaleri().filter((x) => x.terlarang);
+  const r = await generateJson<{ produk: number; terlarang: boolean; harga: string; link: string; arahan: string[] }>(
     `Pemilik kanal mengirim pesan ke bot pembuat video promosi produk. Tentukan produk mana yang dimaksud dan sudut/ide video yang diminta.
 Daftar produk (nomor: nama):
 ${g.map((x, i) => `${i + 1}: ${x.nama}`).join("\n") || "(kosong)"}
 
+Produk yang TIDAK boleh dibuatkan video (rokok elektrik/cairan nikotin): ${terlarang.map((x) => x.nama).join(", ") || "-"}
+
 Pesan: """${t.slice(0, 800)}"""
 
 Aturan:
-- "produk": nomor produk dari daftar yang paling cocok dengan pesan; 0 kalau tidak ada yang cocok atau pesan bukan permintaan membuat video.
-- "arahan": daftar sudut/ide video, SATU elemen per video yang diminta (mis. "bikin 3 video: A, B, C" → 3 elemen). Kalau diminta beberapa video tanpa sudut, isi sudut berbeda yang menarik untuk ibu-ibu. Kalau satu video tanpa sudut, satu elemen string kosong. Maksimal 5.
-Balas JSON: {"produk": number, "arahan": string[]}`,
+- "produk": nomor produk dari daftar yang paling cocok dengan pesan (nama boleh tidak persis, mis. "collagenia" = "LVN Collagenia" bila ada); 0 kalau tidak ada yang cocok atau pesan bukan permintaan membuat video.
+- "terlarang": true kalau yang diminta termasuk produk yang tidak boleh dibuatkan video.
+- "harga": harga kalau disebut di pesan (mis. "250rb" → "250.000"), selain itu "".
+- "link": tautan https kalau ada di pesan, selain itu "".
+- "arahan": daftar sudut/ide video, SATU elemen per video yang diminta (mis. "bikin 3 video: A, B, C" → 3 elemen). Kalau diminta beberapa video tanpa sudut, isi sudut berbeda yang menarik. Kalau satu video tanpa sudut, satu elemen string kosong. Maksimal 5.
+Balas JSON: {"produk": number, "terlarang": boolean, "harga": string, "link": string, "arahan": string[]}`,
   );
+  if (r.terlarang) {
+    return void (await kirim(chat, "Produk rokok elektrik / cairan nikotin tidak bisa dibuatkan video: promosinya dilarang di TikTok, Instagram, Facebook, dan YouTube, jadi akunmu bisa kena sanksi."));
+  }
   const pilih = g[(r.produk ?? 0) - 1];
   if (!pilih) {
-    return void (await kirim(chat, g.length ? `Produknya belum ketemu. Produk tersimpan:\n${g.map((x, i) => `${i + 1}. ${x.nama}`).join("\n")}\n\nAtau kirim foto produk baru + namanya.` : "Belum ada produk tersimpan. Kirim foto produk + namanya dulu."));
+    return void (await kirim(chat, `Produknya belum ketemu. Cek nama di /produk (bisa dicari, mis. /produk collagen), lalu ketik lagi.`));
   }
-  const asal = pilih.dari;
-  const foto = (asal.produk!.foto ?? []).map((f) => path.join(projectDir(asal.id), f)).filter((f) => fs.existsSync(f)).map((file) => ({ file }));
+  const harga = r.harga?.trim() || pilih.harga;
+  const link = r.link && /^https:\/\/\S+$/.test(r.link.trim()) ? r.link.trim() : pilih.link;
+  if (!pilih.keunggulan && pilih.galeri) await kirim(chat, `✍️ Menulis deskripsi ${pilih.nama} dari fotonya...`);
+  const keunggulan = pilih.galeri ? await deskripsiGaleri(pilih.galeri) : pilih.keunggulan;
   const arahan = (r.arahan?.length ? r.arahan : [""]).slice(0, 5);
-  const dibuat: string[] = [];
   for (const a of arahan) {
-    await buatProyek({ ...asal.produk!, tampilanProduk: asal.produk!.tampilanProduk ?? "foto" }, a.trim().slice(0, 300), foto);
-    dibuat.push(a.trim() || "sudut bebas");
+    await buatProyek(
+      { nama: pilih.nama, harga, link, keunggulan, cta: "cek link produk di bio", tampilanProduk: pilih.tampilan ?? "foto", sumberGaleri: pilih.galeri?.file },
+      a.trim().slice(0, 300),
+      pilih.foto.map((file) => ({ file })),
+    );
   }
   const terakhir = daftarAntrean().at(-1);
-  await kirim(chat, `✅ ${dibuat.length} video ${pilih.nama} dipesan:\n${dibuat.map((a) => `• ${a}`).join("\n")}\n\n${terakhir ? keteranganAntrean(terakhir.id) : ""}`);
+  await kirim(
+    chat,
+    `✅ ${arahan.length} video ${pilih.nama} dipesan:\n${arahan.map((a) => `• ${a.trim() || "sudut bebas"}`).join("\n")}\n\nHarga: ${harga ? `Rp${harga}` : "belum ada (tulis di perintah, mis. 250rb)"}${link ? "" : "\nLink: belum ada, isi di Kantor supaya masuk etalase"}${keunggulan ? `\n\nDeskripsi:\n${keunggulan}` : ""}\n\n${terakhir ? keteranganAntrean(terakhir.id) : ""}`,
+  );
 }
 
 async function tombolDitekan(q: NonNullable<Update["callback_query"]>) {

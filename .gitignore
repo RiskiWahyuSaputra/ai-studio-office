@@ -8,3 +8,4 @@ uploads/*
 *.log
 tools/voxcpm/.venv
 tools/voxcpm/out
+data/galeri-produk/
