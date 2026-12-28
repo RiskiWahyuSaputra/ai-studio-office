@@ -10,6 +10,7 @@
  * Hanya chat TELEGRAM_CHAT_ID yang dilayani; chat lain cukup diberi tahu id-nya.
  * Memakai long polling (getUpdates), jadi tidak perlu webhook atau port terbuka.
  */
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { generateJson, type GambarAi } from "./ai.ts";
@@ -68,6 +69,25 @@ type Tombol = { text: string; callback_data: string }[][];
 const kirim = (chat: string | number, teks: string, tombol?: Tombol) =>
   panggil<{ message_id: number }>("sendMessage", { chat_id: chat, text: teks.slice(0, 4000), disable_web_page_preview: true, ...(tombol ? { reply_markup: { inline_keyboard: tombol } } : {}) });
 
+/** Ukuran & durasi video; tanpa ini Telegram menampilkan video tegak jadi gepeng/persegi. */
+const ukuranVideo = (file: string) =>
+  new Promise<{ width?: number; height?: number; duration?: number }>((ok) =>
+    execFile(
+      "ffprobe",
+      ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", file],
+      { timeout: 30_000 },
+      (e, out) => {
+        if (e) return ok({});
+        try {
+          const j = JSON.parse(out) as { streams?: { width?: number; height?: number }[]; format?: { duration?: string } };
+          ok({ width: j.streams?.[0]?.width, height: j.streams?.[0]?.height, duration: Math.round(Number(j.format?.duration ?? 0)) || undefined });
+        } catch {
+          ok({});
+        }
+      },
+    ),
+  );
+
 async function kirimVideo(chat: string, file: string, teks: string, tombol?: Tombol) {
   if (!fs.existsSync(file) || fs.statSync(file).size > MAKS_VIDEO) {
     return kirim(chat, `${teks}\n\n(Videonya tidak bisa dikirim lewat Telegram karena lebih dari 50 MB, lihat langsung di Kantor.)`, tombol);
@@ -76,6 +96,7 @@ async function kirimVideo(chat: string, file: string, teks: string, tombol?: Tom
   fd.append("chat_id", chat);
   fd.append("caption", teks.slice(0, 1000));
   fd.append("supports_streaming", "true");
+  for (const [k, v] of Object.entries(await ukuranVideo(file))) if (v) fd.append(k, String(v));
   if (tombol) fd.append("reply_markup", JSON.stringify({ inline_keyboard: tombol }));
   fd.append("video", new Blob([fs.readFileSync(file)], { type: "video/mp4" }), path.basename(file));
   return panggil("sendVideo", fd, 300_000);
