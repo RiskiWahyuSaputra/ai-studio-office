@@ -28,6 +28,7 @@ import { chat, type PesanChat } from "../chat.ts";
 import { perbaruiEtalase } from "../etalase.ts";
 import { platformStatus } from "./social.ts";
 import { kick, lanjut, ulang } from "../pipeline.ts";
+import { aturAntrean } from "../jadwal.ts";
 import { STAGES } from "../../src/shared/types.ts";
 import type { StageId } from "../../src/shared/team.ts";
 import { addLog, updateProject } from "../store.ts";
@@ -248,7 +249,7 @@ projects.post("/projects/:id/statistik", async (req, res) => {
   const b = req.body ?? {};
   const p = getProject(req.params.id);
   if (!p) return void res.status(404).json({ error: "Proyek tidak ditemukan" });
-  if (!["youtube", "tiktok", "instagram"].includes(b.platform)) return void res.status(400).json({ error: "Platform tidak dikenal" });
+  if (!["youtube", "tiktok", "instagram", "facebook"].includes(b.platform)) return void res.status(400).json({ error: "Platform tidak dikenal" });
   const n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
   const hasil = await updateProject(p.id, (x) => {
     x.statistik = x.statistik.filter((s) => s.platform !== b.platform);
@@ -337,6 +338,16 @@ projects.delete("/projects/:id", async (req, res) => {
   res.status(204).end();
 });
 
+projects.post("/projects/:id/antrean", async (req, res) => {
+  const aksi = req.body?.aksi;
+  if (!["masuk", "keluar", "duluan"].includes(aksi)) return void res.status(400).json({ error: "Aksi antrean tidak dikenal" });
+  try {
+    res.json(await aturAntrean(req.params.id, aksi));
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message });
+  }
+});
+
 projects.patch("/settings", async (req, res) => {
   const b = req.body ?? {};
   const patch: Record<string, unknown> = {};
@@ -353,6 +364,18 @@ projects.patch("/settings", async (req, res) => {
   if (typeof b.narasiTts === "boolean") patch.narasiTts = b.narasiTts;
   if (typeof b.efekSuara === "boolean") patch.efekSuara = b.efekSuara;
   if (b.mesinVideo === "template" || b.mesinVideo === "antigravity") patch.mesinVideo = b.mesinVideo;
+  if (b.jadwal && typeof b.jadwal === "object") {
+    const j = b.jadwal;
+    const lama = getSettings().jadwal;
+    const tiap = Number(j.tiapHari);
+    patch.jadwal = {
+      ...lama,
+      aktif: typeof j.aktif === "boolean" ? j.aktif : lama.aktif,
+      tiapHari: Number.isInteger(tiap) && tiap >= 1 && tiap <= 14 ? tiap : lama.tiapHari,
+      jam: typeof j.jam === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(j.jam) ? j.jam : lama.jam,
+      platform: Array.isArray(j.platform) ? j.platform.filter((k: string) => ["youtube", "tiktok", "instagram", "facebook"].includes(k)) : lama.platform,
+    };
+  }
   if (b.mesinSuara === "voxcpm" || b.mesinSuara === "gemini") patch.mesinSuara = b.mesinSuara;
   if (b.mesinGambar === "otomatis" || b.mesinGambar === "manual") patch.mesinGambar = b.mesinGambar;
   if ("volumeKlip" in b) {

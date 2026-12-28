@@ -3,7 +3,7 @@ import "./ui/panel.css";
 import { api, listen } from "./api.ts";
 import { createOffice, type ModeTampilan } from "./office/office.ts";
 import { memberForStage } from "./shared/team.ts";
-import { STAGES, type InfoKuota, type Project, type ServerEvent } from "./shared/types.ts";
+import { STAGES, type InfoKuota, type Platform, type Project, type ServerEvent } from "./shared/types.ts";
 import { esc, judulProyek, pilihTabProyek, renderKuota, renderPanel, type ChatItem, type UiState, type View } from "./ui/panel.ts";
 
 const office = createOffice(document.querySelector<HTMLCanvasElement>("#office")!);
@@ -420,6 +420,11 @@ panel.addEventListener("click", async (ev) => {
       await run(() => api.post(`/api/projects/${p.id}/unggah/${el.dataset.p}`, opsi), "Unggahan dimulai");
       return;
     }
+    case "antrean": {
+      const pesan = { masuk: "Masuk antrean tayang otomatis", keluar: "Dikeluarkan dari antrean", duluan: "Didahulukan di antrean" }[el.dataset.aksi as "masuk"];
+      await run(() => api.post(`/api/projects/${el.dataset.id}/antrean`, { aksi: el.dataset.aksi }), pesan);
+      return;
+    }
     case "putus": {
       const st = await run(() => api.post<UiState["platform"]>(`/api/oauth/${el.dataset.p}/putus`));
       if (st) {
@@ -578,6 +583,20 @@ panel.addEventListener("submit", async (ev) => {
         "Statistik disimpan. Klik \"Tarik ulang & analisis\" untuk analisis baru.",
       );
     }
+  } else if (form.id === "form-jadwal") {
+    await run(
+      () =>
+        api.settings({
+          jadwal: {
+            ...state.settings.jadwal,
+            aktif: fd.get("jadwalAktif") === "on",
+            tiapHari: Number(fd.get("jadwalTiap")),
+            jam: String(fd.get("jadwalJam") ?? ""),
+            platform: fd.getAll("jadwalPlatform").map(String) as Platform[],
+          },
+        }),
+      "Jadwal disimpan",
+    );
   } else if (form.id === "form-settings") {
     const num = (k: string) => Number(fd.get(k));
     await run(

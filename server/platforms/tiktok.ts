@@ -157,6 +157,11 @@ export async function ttUpload(file: string, caption: string, privasi: string): 
   if (privasi === "DRAFT") return ttDraft(file);
   const { token, username } = await access();
   const creator = await api<{ privacy_level_options: string[] }>(token, "/post/publish/creator_info/query/", {});
+  // tayang otomatis: publik kalau diizinkan; app yang belum diaudit TikTok tidak bisa, jadi dikirim ke draft
+  if (privasi === "OTOMATIS") {
+    if (!creator.privacy_level_options.includes("PUBLIC_TO_EVERYONE")) return ttDraft(file);
+    privasi = "PUBLIC_TO_EVERYONE";
+  }
   const privacy = creator.privacy_level_options.includes(privasi) ? privasi : "SELF_ONLY";
   if (!creator.privacy_level_options.includes(privacy)) {
     throw new Error(`Privasi tidak tersedia. Pilihan akun ini: ${creator.privacy_level_options.join(", ")}`);

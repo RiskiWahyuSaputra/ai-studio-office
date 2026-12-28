@@ -10,6 +10,7 @@ import { lanjutkanGambarTertunda } from "./gambar.ts";
 import { namaModel } from "./ai.ts";
 import { pasangLogin } from "./masuk.ts";
 import "./stages.ts";
+import { mulaiJadwal } from "./jadwal.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const PROD = process.env.NODE_ENV === "production";
@@ -63,6 +64,7 @@ const onListen = () => {
   console.log(`Kantor PovQ buka di http://localhost:${PORT} (otak karyawan: ${namaModel()})`);
   kick();
   lanjutkanGambarTertunda();
+  mulaiJadwal();
 };
 if (HOST) app.listen(PORT, HOST, onListen);
 else app.listen(PORT, onListen);

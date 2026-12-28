@@ -2,7 +2,7 @@ import type { InfoKuota } from "../shared/types.ts";
 import { OWNER, SEKRETARIS, TEAM, memberById, memberForStage } from "../shared/team.ts";
 import { cekKebijakan } from "../shared/kebijakan.ts";
 import { deteksiGenderProyek, promptGambar } from "../shared/karakter.ts";
-import { FORMATS, GAYA, STAGES, type Platform, type Project, type Settings } from "../shared/types.ts";
+import { FORMATS, GAYA, NAMA_PLATFORM, STAGES, type Platform, type Project, type Settings } from "../shared/types.ts";
 
 export type View = { kind: "list" } | { kind: "project"; id: string } | { kind: "member"; id: string };
 
@@ -262,8 +262,52 @@ function renderList(s: UiState): string {
     }
   </section>
 
+  ${renderAntrean(s)}
   ${renderSettings(s)}
   ${renderTeam()}`;
+}
+
+/** Antrean tayang otomatis + pengaturan jadwalnya. */
+function renderAntrean(s: UiState): string {
+  const j = s.settings.jadwal;
+  const antre = [...s.projects.values()]
+    .filter((p) => p.antrean && !p.antrean.selesai)
+    .sort((a, b) => a.antrean!.masuk.localeCompare(b.antrean!.masuk));
+  const baris = antre
+    .map((p, i) => {
+      const ket = p.antrean!.tayang
+        ? `Tayang ${waktu(p.antrean!.tayang)}`
+        : p.status === "gagal"
+          ? "Gagal dibuat, buka proyeknya"
+          : i < 2
+            ? `Sedang dibuat · ${esc(STAGES.find((x) => x.id === p.tahap)?.nama)}`
+            : "Menunggu giliran";
+      return `<li class="antrean-baris">
+        <button class="link" data-action="buka" data-id="${p.id}">${i + 1}. ${esc(judulProyek(p))}</button>
+        <span class="muted">${ket}</span>
+        <span class="row">${i ? `<button class="btn btn-sm btn-ghost" data-action="antrean" data-aksi="duluan" data-id="${p.id}">Dahulukan</button>` : ""}
+          <button class="btn btn-sm btn-ghost" data-action="antrean" data-aksi="keluar" data-id="${p.id}">Keluarkan</button></span>
+      </li>`;
+    })
+    .join("");
+  const cek = (k: Platform) =>
+    `<label class="check"><input type="checkbox" name="jadwalPlatform" value="${k}" ${j.platform.includes(k) ? "checked" : ""} /> ${NAMA_PLATFORM[k]}${s.platform[k]?.siap ? "" : ' <span class="muted">(belum terhubung)</span>'}</label>`;
+  return `
+  <section class="card">
+    <h2>Tayang otomatis</h2>
+    <form id="form-jadwal" class="stack">
+      <label class="check"><input type="checkbox" name="jadwalAktif" ${j.aktif ? "checked" : ""} /> Aktif: video di antrean dibuat lalu tayang sendiri</label>
+      <div class="grid-2">
+        <label class="field"><span>Tayang tiap (hari)</span><input type="number" min="1" max="14" name="jadwalTiap" value="${j.tiapHari}" /></label>
+        <label class="field"><span>Jam tayang (WIB)</span><input type="time" name="jadwalJam" value="${esc(j.jam)}" /></label>
+      </div>
+      <div class="row">${(Object.keys(NAMA_PLATFORM) as Platform[]).map(cek).join("")}</div>
+      <button class="btn btn-sm" type="submit">Simpan jadwal</button>
+    </form>
+    ${j.terakhir ? `<p class="hint">Tayang otomatis terakhir ${waktu(j.terakhir)}.</p>` : ""}
+    ${antre.length ? `<ol class="antrean-list">${baris}</ol>` : `<p class="empty">Antrean kosong. Buka proyek lalu klik "Masukkan antrean tayang".</p>`}
+    <p class="hint">Dua proyek teratas dibuat sampai siap tanpa menunggu persetujuan. Begitu video jadi, jam tayangnya ditetapkan; keluarkan dari antrean kalau belum cocok.</p>
+  </section>`;
 }
 
 function renderSettings(s: UiState): string {
@@ -641,7 +685,6 @@ function sectionVideo(p: Project) {
   </section>`;
 }
 
-const NAMA_PLATFORM: Record<Platform, string> = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram" };
 
 function sectionPaket(p: Project) {
   const k = p.paket;
@@ -1006,6 +1049,14 @@ function sectionSeri(p: Project, s: UiState) {
   </section>`;
 }
 
+function tombolAntrean(p: Project): string {
+  if (p.antrean?.selesai) return `<p class="hint">Sudah tayang otomatis ${waktu(p.antrean.selesai)}.</p>`;
+  if (p.antrean)
+    return `<p class="row"><span class="badge badge-auto">Antrean tayang</span><span class="muted">${p.antrean.tayang ? `Tayang ${waktu(p.antrean.tayang)}` : "Menunggu giliran / sedang dibuat"}</span>
+      <button class="btn btn-sm btn-ghost" data-action="antrean" data-aksi="keluar" data-id="${p.id}">Keluarkan</button></p>`;
+  return `<p class="row"><button class="btn btn-sm" data-action="antrean" data-aksi="masuk" data-id="${p.id}">Masukkan antrean tayang otomatis</button></p>`;
+}
+
 function renderProject(p: Project, s: UiState): string {
   return `
   <div class="crumbs"><button class="link" data-action="kembali">← Semua proyek</button>
@@ -1014,6 +1065,7 @@ function renderProject(p: Project, s: UiState): string {
     <p class="eyebrow">${esc(FORMATS[p.format].nama)} · ${esc(GAYA[p.gaya ?? "sinematik"].nama)}${p.seri ? ` · Part ${p.seri.part} dari ${p.seri.totalPart}` : ""}${p.sumberVisual === "ilustrasi" ? " · Ilustrasi" : p.sumberVisual === "antigravity" ? " · Full Antigravity" : ""}${p.naskah?.part?.length ? ` · Cerita utuh ${p.naskah.part.length} part` : p.rencanaPart ? ` · Rencana ${p.rencanaPart} part` : ""}</p>
     <h2>${esc(judulProyek(p))}</h2>
     <p class="muted">Dibuat ${waktu(p.dibuat)} ${badge(p)}</p>
+    ${tombolAntrean(p)}
     ${stepper(p)}
     ${aksi(p, s)}
   </section>

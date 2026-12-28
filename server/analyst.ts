@@ -7,7 +7,7 @@ import { igStats } from "./platforms/instagram.ts";
 import { ytStats } from "./platforms/youtube.ts";
 import { platformStatus } from "./routes/social.ts";
 import { listProjects } from "./store.ts";
-import { FORMATS, type Analisis, type Platform, type Project, type Statistik } from "../src/shared/types.ts";
+import { FORMATS, NAMA_PLATFORM, type Analisis, type Platform, type Project, type Statistik } from "../src/shared/types.ts";
 
 export async function tarikStatistik(p: Project): Promise<{ stats: Statistik[]; catatan: string[] }> {
   const status = await platformStatus();
@@ -45,7 +45,7 @@ export async function tarikStatistik(p: Project): Promise<{ stats: Statistik[]; 
   return { stats, catatan };
 }
 
-const NAMA: Record<Platform, string> = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram" };
+const NAMA = NAMA_PLATFORM;
 
 const total = (p: Project) => p.statistik.reduce((a, s) => a + s.views, 0);
 

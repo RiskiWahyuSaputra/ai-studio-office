@@ -6,12 +6,13 @@ import { getToken, setToken } from "../platforms/tokens.ts";
 import { ytAuthUrl, ytCallback, ytConfigured, ytUpload } from "../platforms/youtube.ts";
 import { ttAuthUrl, ttCallback, ttConfigured, ttUpload } from "../platforms/tiktok.ts";
 import { igConfigured, igPublicPath, igUpload } from "../platforms/instagram.ts";
+import { fbConfigured, fbUpload } from "../platforms/facebook.ts";
 import { addLog, getProject, updateProject } from "../store.ts";
-import { FORMATS, type Platform, type Project } from "../../src/shared/types.ts";
+import { FORMATS, NAMA_PLATFORM, type Platform, type Project } from "../../src/shared/types.ts";
 
 export const social = Router();
 
-const NAMA: Record<Platform, string> = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram" };
+const NAMA = NAMA_PLATFORM;
 
 interface Uploader {
   configured: () => boolean;
@@ -45,6 +46,12 @@ export const uploaders: Partial<Record<Platform, Uploader>> = {
     catatan: "Isi INSTAGRAM_USER_ID dan INSTAGRAM_ACCESS_TOKEN di .env",
     upload: (p, file) => igUpload(file, igPublicPath(p.id, file), p.paket!.instagram.caption),
   },
+  facebook: {
+    configured: fbConfigured,
+    catatan: "Isi FACEBOOK_PAGE_ID dan FACEBOOK_PAGE_TOKEN di .env",
+    // caption Reels Facebook memakai caption Instagram
+    upload: (p, file) => fbUpload(file, p.paket!.instagram.caption),
+  },
 };
 
 export async function platformStatus() {
@@ -55,7 +62,8 @@ export async function platformStatus() {
       siap: u.configured() && (!u.authUrl || Boolean(t)),
       akun:
         (t?.akun ? `${t.akun}${k === "tiktok" && t.extra?.scope ? ` · izin: ${t.extra.scope}` : ""}` : undefined) ??
-        (k === "instagram" && u.configured() ? `ID ${process.env.INSTAGRAM_USER_ID}` : undefined),
+        (k === "instagram" && u.configured() ? `ID ${process.env.INSTAGRAM_USER_ID}` : undefined) ??
+        (k === "facebook" && u.configured() ? `Halaman ${process.env.FACEBOOK_PAGE_ID}` : undefined),
       catatan: u.configured() ? undefined : u.catatan,
       perluLogin: Boolean(u.authUrl),
     };
@@ -99,47 +107,60 @@ social.get("/platform", async (_req, res) => {
   res.json(await platformStatus());
 });
 
-social.post("/projects/:id/unggah/:platform", async (req, res) => {
-  const platform = req.params.platform as Platform;
+/**
+ * Mulai unggah satu proyek ke satu platform. Mengembalikan proyek setelah status "proses" dicatat,
+ * dan janji `selesai` (true = berhasil) yang tidak pernah melempar galat.
+ */
+export async function mulaiUnggah(p: Project, platform: Platform, opsi: Record<string, string>): Promise<{ hasil: Project; selesai: Promise<boolean> }> {
   const u = uploaders[platform];
-  const p = getProject(req.params.id);
-  if (!u) return void res.status(404).json({ error: "Platform tidak dikenal" });
-  if (!p) return void res.status(404).json({ error: "Proyek tidak ditemukan" });
-  if (!p.video || !p.paket) return void res.status(400).json({ error: "Video final dan caption belum siap" });
-  if (!(await platformStatus())[platform].siap) return void res.status(400).json({ error: `${NAMA[platform]} belum dihubungkan` });
-  if (p.unggahan.some((x) => x.platform === platform && x.status === "proses")) {
-    return void res.status(409).json({ error: `Masih mengunggah ke ${NAMA[platform]}` });
-  }
+  if (!u) throw new Error("Platform tidak dikenal");
+  if (!p.video || !p.paket) throw new Error("Video final dan caption belum siap");
+  if (!(await platformStatus())[platform].siap) throw new Error(`${NAMA[platform]} belum dihubungkan`);
+  if (p.unggahan.some((x) => x.platform === platform && x.status === "proses")) throw new Error(`Masih mengunggah ke ${NAMA[platform]}`);
 
   const mulai = new Date().toISOString();
   const hasil = await updateProject(p.id, (x) => {
     x.unggahan.push({ platform, status: "proses", waktu: mulai });
     addLog(x, "Putri", `Mulai unggah ke ${NAMA[platform]}`);
   });
-  res.json(hasil);
-
-  activity({ type: "kerja", memberId: "sosmed", status: `Upload ke ${NAMA[platform]}...` });
   const file = path.join(projectDir(p.id), path.basename(p.video.file));
+  const selesai = (async () => {
+    activity({ type: "kerja", memberId: "sosmed", status: `Upload ke ${NAMA[platform]}...` });
+    try {
+      const r = await u.upload(structuredClone(p), file, opsi);
+      await updateProject(p.id, (x) => {
+        const e = x.unggahan.find((y) => y.platform === platform && y.waktu === mulai);
+        if (e) Object.assign(e, { status: "berhasil", idEksternal: r.id, url: r.url, pesan: r.pesan, waktu: new Date().toISOString() });
+        addLog(x, "Putri", `Tayang di ${NAMA[platform]}${r.url ? `: ${r.url}` : ""}`);
+      });
+      activity({ type: "bicara", memberId: "sosmed", teks: `Sudah naik di ${NAMA[platform]}!` });
+      return true;
+    } catch (e) {
+      const pesan = (e as Error).message;
+      if (getProject(p.id)) {
+        await updateProject(p.id, (x) => {
+          const en = x.unggahan.find((y) => y.platform === platform && y.waktu === mulai);
+          if (en) Object.assign(en, { status: "gagal", pesan });
+          addLog(x, "Putri", `Gagal unggah ke ${NAMA[platform]}: ${pesan}`);
+        });
+      }
+      activity({ type: "bicara", memberId: "sosmed", teks: `${NAMA[platform]} gagal...` });
+      return false;
+    } finally {
+      activity({ type: "selesai-kerja", memberId: "sosmed" });
+    }
+  })();
+  return { hasil, selesai };
+}
+
+social.post("/projects/:id/unggah/:platform", async (req, res) => {
+  const p = getProject(req.params.id);
+  if (!p) return void res.status(404).json({ error: "Proyek tidak ditemukan" });
   const opsi = Object.fromEntries(Object.entries(req.body ?? {}).map(([k, v]) => [k, String(v)]));
   try {
-    const r = await u.upload(structuredClone(p), file, opsi);
-    await updateProject(p.id, (x) => {
-      const e = x.unggahan.find((y) => y.platform === platform && y.waktu === mulai);
-      if (e) Object.assign(e, { status: "berhasil", idEksternal: r.id, url: r.url, pesan: r.pesan, waktu: new Date().toISOString() });
-      addLog(x, "Putri", `Tayang di ${NAMA[platform]}${r.url ? `: ${r.url}` : ""}`);
-    });
-    activity({ type: "bicara", memberId: "sosmed", teks: `Sudah naik di ${NAMA[platform]}!` });
+    const { hasil } = await mulaiUnggah(p, req.params.platform as Platform, opsi);
+    res.json(hasil);
   } catch (e) {
-    const pesan = (e as Error).message;
-    if (getProject(p.id)) {
-      await updateProject(p.id, (x) => {
-        const en = x.unggahan.find((y) => y.platform === platform && y.waktu === mulai);
-        if (en) Object.assign(en, { status: "gagal", pesan });
-        addLog(x, "Putri", `Gagal unggah ke ${NAMA[platform]}: ${pesan}`);
-      });
-    }
-    activity({ type: "bicara", memberId: "sosmed", teks: `${NAMA[platform]} gagal...` });
-  } finally {
-    activity({ type: "selesai-kerja", memberId: "sosmed" });
+    res.status(400).json({ error: (e as Error).message });
   }
 });

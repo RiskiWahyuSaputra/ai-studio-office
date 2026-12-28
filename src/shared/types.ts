@@ -158,7 +158,20 @@ export const FORMATS: Record<Format, PanduanFormat> = {
  */
 export type SumberVisual = "antigravity" | "ilustrasi" | "flow";
 
-export type Platform = "youtube" | "tiktok" | "instagram";
+export type Platform = "youtube" | "tiktok" | "instagram" | "facebook";
+export const NAMA_PLATFORM: Record<Platform, string> = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram", facebook: "Facebook" };
+
+/** Tayang otomatis: proyek di antrean dibuat sampai siap lalu diunggah bergiliran tiap beberapa hari. */
+export interface JadwalUnggah {
+  aktif: boolean;
+  /** jarak antar tayang, dalam hari */
+  tiapHari: number;
+  /** jam tayang WIB, "HH:MM" */
+  jam: string;
+  platform: Platform[];
+  /** waktu tayang otomatis terakhir (ISO) */
+  terakhir?: string;
+}
 export type StageStatus = "antre" | "jalan" | "menunggu-kamu" | "selesai" | "gagal";
 
 export const STAGES: { id: StageId; nama: string; pendek: string }[] = [
@@ -332,6 +345,8 @@ export interface Project {
   durasiTarget?: number;
   /** diminta "selesaikan" lewat chat: tiap tahap disetujui otomatis sampai tinggal unggah */
   autoSelesai?: boolean;
+  /** masuk antrean tayang otomatis: urut menurut waktu masuk; tayang = jadwal yang sudah ditetapkan; selesai = sudah tayang */
+  antrean?: { masuk: string; tayang?: string; selesai?: string };
   /** proyek produksi yang sudah dipecah: id proyek tiap part */
   dipecahMenjadi?: string[];
   /** data produk asli untuk format afiliasi */
@@ -376,6 +391,7 @@ export interface Settings {
   efekSuara: boolean;
   /** template bawaan, atau dirancang khusus oleh agen Antigravity (agy) */
   mesinVideo: "template" | "antigravity";
+  jadwal: JadwalUnggah;
 }
 
 export type Activity =
