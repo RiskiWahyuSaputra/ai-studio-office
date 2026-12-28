@@ -6,6 +6,9 @@ import { memberForStage, memberById, type StageId } from "../src/shared/team.ts"
 import { STAGES, type Project } from "../src/shared/types.ts";
 import { activity } from "./events.ts";
 import { GeminiSibuk } from "./ai.ts";
+import { kabarkan } from "./kabar.ts";
+import { projectDir } from "./editor.ts";
+import path from "node:path";
 import { addLog, getProject, getSettings, listProjects, updateProject } from "./store.ts";
 
 export interface StageResult {
@@ -125,9 +128,15 @@ async function jalankan(id: string, stage: StageId, def: StageDef, memberId: str
         x.galat = pesan;
         addLog(x, m.nama, `Gagal: ${pesan}`);
       });
+      const p = getProject(id);
+      if (perluKabar(p)) kabarkan({ proyekId: id, teks: `❌ Gagal di tahap ${STAGES.find((s) => s.id === stage)?.nama}: ${judulKabar(p!)}\n${pesan.slice(0, 300)}\nBuka Kantor untuk mencoba ulang.` });
     }
   }
 }
+
+const judulKabar = (p: Project) => p.naskah?.judulKerja || p.produk?.nama || p.ide || p.id;
+/** Proyek dari Telegram / antrean tayang: kendala dikabarkan supaya tidak diam-diam berhenti. */
+const perluKabar = (p?: Project) => Boolean(p && (p.dariTelegram || (p.antrean && !p.antrean.selesai)));
 
 function serah(dari: string, ke: StageId, label: string) {
   const tujuan = memberForStage(ke);
@@ -149,6 +158,15 @@ export function setujuiOtomatis(id: string) {
       x.autoSelesai = undefined;
       addLog(x, "Ratna", "Selesai otomatis: video & caption siap, tinggal pilih platform untuk diunggah");
     });
+    // kalau jadwal tayang aktif dan proyek ada di antrean, kabar "siap" dikirim jadwal beserta jam tayangnya
+    const lewatJadwal = getSettings().jadwal?.aktif && p.antrean && !p.antrean.selesai;
+    if (p.dariTelegram && !lewatJadwal && p.video) {
+      kabarkan({
+        proyekId: id,
+        teks: `🎬 Video siap: ${judulKabar(p)}\n${p.antrean ? "Jadwal tayang otomatis sedang mati, nyalakan di Kantor supaya tayang sendiri." : "Unggah dari Kantor, atau ketik \"tayangkan\" untuk memasukkannya ke antrean."}`,
+        video: path.join(projectDir(id), path.basename(p.video.file)),
+      });
+    }
     activity({ type: "bicara", memberId: "produser", teks: "Siap diunggah, Bos!" });
     return;
   }
@@ -157,6 +175,7 @@ export function setujuiOtomatis(id: string) {
       updateProject(id, (x) => {
         x.autoSelesai = undefined;
         addLog(x, "Ratna", `Selesai otomatis berhenti: ${(e as Error).message}`);
+        if (perluKabar(x)) kabarkan({ proyekId: id, teks: `⏸ Berhenti: ${judulKabar(x)}\n${(e as Error).message}` });
       }),
     );
   }, 1500);

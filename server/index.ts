@@ -11,6 +11,7 @@ import { namaModel } from "./ai.ts";
 import { pasangLogin } from "./masuk.ts";
 import "./stages.ts";
 import { mulaiJadwal } from "./jadwal.ts";
+import { mulaiTelegram } from "./telegram.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const PROD = process.env.NODE_ENV === "production";
@@ -65,6 +66,7 @@ const onListen = () => {
   kick();
   lanjutkanGambarTertunda();
   mulaiJadwal();
+  mulaiTelegram();
 };
 if (HOST) app.listen(PORT, HOST, onListen);
 else app.listen(PORT, onListen);

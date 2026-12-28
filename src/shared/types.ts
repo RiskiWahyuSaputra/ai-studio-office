@@ -346,7 +346,9 @@ export interface Project {
   /** diminta "selesaikan" lewat chat: tiap tahap disetujui otomatis sampai tinggal unggah */
   autoSelesai?: boolean;
   /** masuk antrean tayang otomatis: urut menurut waktu masuk; tayang = jadwal yang sudah ditetapkan; selesai = sudah tayang */
-  antrean?: { masuk: string; tayang?: string; selesai?: string };
+  antrean?: { masuk: string; tayang?: string; selesai?: string; kabarGagal?: boolean };
+  /** dibuat lewat bot Telegram: kabar video siap/tayang dikirim ke sana */
+  dariTelegram?: boolean;
   /** proyek produksi yang sudah dipecah: id proyek tiap part */
   dipecahMenjadi?: string[];
   /** data produk asli untuk format afiliasi */

@@ -26,14 +26,14 @@ class Sibuk extends Error {}
 /** Semua model sibuk: tahap sebaiknya dicoba lagi nanti, bukan dianggap gagal. */
 export class GeminiSibuk extends Error {}
 
-async function panggil<T>(model: string, key: string, prompt: string): Promise<T> {
+async function panggil<T>(model: string, key: string, prompt: string, gambar: GambarAi[] = []): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        contents: [{ role: "user", parts: [...gambar.map((g) => ({ inline_data: { mime_type: g.mime, data: g.data } })), { text: prompt }] }],
         generationConfig: { responseMimeType: "application/json", temperature: 0.9 },
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -56,7 +56,13 @@ async function panggil<T>(model: string, key: string, prompt: string): Promise<T
   }
 }
 
-export async function generateJson<T>(prompt: string): Promise<T> {
+/** Gambar yang ikut dikirim ke Gemini (mis. foto produk), base64 tanpa awalan data:. */
+export interface GambarAi {
+  mime: string;
+  data: string;
+}
+
+export async function generateJson<T>(prompt: string, gambar: GambarAi[] = []): Promise<T> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY belum diisi");
   const semua = models();
@@ -65,7 +71,7 @@ export async function generateJson<T>(prompt: string): Promise<T> {
   // satu putaran ke semua model; kalau semua sibuk, alur kerja menjadwalkan ulang tahapnya
   for (const model of daftar) {
     try {
-      const hasil = await panggil<T>(model, key, prompt);
+      const hasil = await panggil<T>(model, key, prompt, gambar);
       terakhirBerhasil = model;
       return hasil;
     } catch (e) {
