@@ -353,6 +353,8 @@ export interface Project {
   dariTelegram?: boolean;
   /** id pesan progres di Telegram yang diperbarui tiap tahap (dihapus setelah selesai/gagal) */
   telegramProgres?: number;
+  /** chat tempat pesanan dibuat (bot bisa dipakai beberapa orang) */
+  telegramChat?: string;
   /** proyek produksi yang sudah dipecah: id proyek tiap part */
   dipecahMenjadi?: string[];
   /** data produk asli untuk format afiliasi */

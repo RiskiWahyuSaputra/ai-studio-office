@@ -7,7 +7,8 @@
  *  - /produk, /antrean, /bantuan.
  *
  * Video yang sudah jadi dikirim ke chat ini, begitu juga kabar setelah tayang.
- * Hanya chat TELEGRAM_CHAT_ID yang dilayani; chat lain cukup diberi tahu id-nya.
+ * Hanya chat di TELEGRAM_CHAT_ID yang dilayani (boleh beberapa, pisahkan koma, mis. pemilik dan bos);
+ * chat lain cukup diberi tahu id-nya supaya bisa ditambahkan.
  * Memakai long polling (getUpdates), jadi tidak perlu webhook atau port terbuka.
  */
 import { execFile } from "node:child_process";
@@ -25,7 +26,9 @@ import { addLog, createProject, getProject, getSettings, listProjects, updatePro
 import { NAMA_PLATFORM, STAGES, type Project, type ProdukAfiliasi } from "../src/shared/types.ts";
 
 const token = () => process.env.TELEGRAM_BOT_TOKEN?.trim() ?? "";
-const chatPemilik = () => process.env.TELEGRAM_CHAT_ID?.trim() ?? "";
+const chatDiizinkan = () =>
+  (process.env.TELEGRAM_CHAT_ID ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+const diizinkan = (chat: string | number | undefined) => chatDiizinkan().includes(String(chat));
 export const telegramAktif = () => Boolean(token());
 
 const API = () => `https://api.telegram.org/bot${token()}`;
@@ -41,6 +44,7 @@ interface Foto {
 interface Pesan {
   message_id: number;
   chat: { id: number };
+  from?: { first_name?: string; username?: string };
   text?: string;
   caption?: string;
   photo?: Foto[];
@@ -113,13 +117,18 @@ const tombolProyek = (id: string): Tombol => {
   ];
 };
 
-/** Kabar dari Kantor diteruskan ke chat pemilik. */
+/** Kabar dari Kantor diteruskan ke semua chat yang diizinkan. */
 async function teruskanKabar(k: Kabar) {
-  const chat = chatPemilik();
-  if (!telegramAktif() || !chat) return;
+  if (!telegramAktif()) return;
   const tombol = k.proyekId ? tombolProyek(k.proyekId) : undefined;
-  if (k.video) await kirimVideo(chat, k.video, k.teks, tombol?.length ? tombol : undefined);
-  else await kirim(chat, k.teks, tombol?.length ? tombol : undefined);
+  for (const chat of chatDiizinkan()) {
+    try {
+      if (k.video) await kirimVideo(chat, k.video, k.teks, tombol?.length ? tombol : undefined);
+      else await kirim(chat, k.teks, tombol?.length ? tombol : undefined);
+    } catch (e) {
+      console.warn(`[telegram] kabar ke ${chat} gagal: ${(e as Error).message}`);
+    }
+  }
 }
 
 // ---------- progres pesanan: satu pesan per video, diperbarui tiap tahap dengan perkiraan selesai ----------
@@ -185,14 +194,17 @@ async function mulaiProgres(chat: string | number, id: string) {
   const teks = teksProgres(p);
   const m = await kirim(chat, teks);
   progresTerakhir.set(id, teks);
-  await updateProject(id, (x) => void (x.telegramProgres = m.message_id));
+  await updateProject(id, (x) => {
+    x.telegramProgres = m.message_id;
+    x.telegramChat = String(chat);
+  });
 }
 
 /** Perbarui pesan progres yang berubah; berhenti setelah video jadi atau gagal. */
 async function perbaruiProgres() {
-  const chat = chatPemilik();
-  if (!chat) return;
   for (const p of listProjects().filter((x) => x.dariTelegram && x.telegramProgres)) {
+    const chat = p.telegramChat ?? chatDiizinkan()[0];
+    if (!chat) continue;
     const teks = teksProgres(p);
     if (progresTerakhir.get(p.id) === teks) continue;
     progresTerakhir.set(p.id, teks);
@@ -440,20 +452,28 @@ async function tombolDitekan(q: NonNullable<Update["callback_query"]>) {
 // ---------- putaran utama ----------
 
 /** foto album datang sebagai beberapa pesan dengan media_group_id yang sama */
+const sudahDitolak = new Set<number>();
 const album = new Map<string, { pesan: Pesan[]; timer: NodeJS.Timeout }>();
 
 async function tangani(u: Update) {
   if (u.callback_query) {
-    if (String(u.callback_query.message?.chat.id) !== chatPemilik()) return;
+    if (!diizinkan(u.callback_query.message?.chat.id)) return;
     return tombolDitekan(u.callback_query);
   }
   const m = u.message;
   if (!m) return;
   const chat = m.chat.id;
-  if (!chatPemilik()) {
+  if (!chatDiizinkan().length) {
     return void (await kirim(chat, `Bot belum dikunci ke pemilik. Isi TELEGRAM_CHAT_ID=${chat} di .env server, lalu restart Kantor.`));
   }
-  if (String(chat) !== chatPemilik()) return;
+  if (!diizinkan(chat)) {
+    // cukup sekali per chat, supaya orang asing tidak bisa membuat bot terus membalas
+    if (sudahDitolak.has(chat)) return;
+    sudahDitolak.add(chat);
+    const siapa = [m.from?.first_name, m.from?.username ? `@${m.from.username}` : ""].filter(Boolean).join(" ");
+    console.log(`[telegram] chat ${chat} (${siapa}) minta akses`);
+    return void (await kirim(chat, `Kamu belum punya akses ke bot ini.\nID chat kamu: ${chat}\nKirim ID ini ke pemilik Kantor supaya ditambahkan.`));
+  }
 
   const kerjakan = async (f: () => Promise<void>) => {
     try {
