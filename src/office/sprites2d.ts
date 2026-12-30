@@ -822,7 +822,7 @@ export function drawRuang(ctx: Ctx, o: OpsiRuang) {
   ctx.fillStyle = `rgba(126,232,180,${nyala})`;
   ctx.font = "800 9px system-ui, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("KIYU", 436, 16);
+  ctx.fillText("DIMAS", 436, 16);
   ctx.restore();
   ctx.fillStyle = "#c8bfe0";
   ctx.font = "600 5px system-ui, sans-serif";

@@ -15,7 +15,7 @@ export interface Look {
   shirt: string;
   pants: string;
   accessory?: "kacamata" | "headset" | "topi" | "goggles" | "pita";
-  /** helai rambut berwarna (mis. hijau mint milik Kiyu) */
+  /** helai rambut berwarna (mis. hijau mint milik Dimas) */
   streak?: string;
   /** warna kedua atasan (mis. hoodie dua warna) */
   shirt2?: string;
@@ -33,7 +33,7 @@ export interface Member {
 export const TEAM: Member[] = [
   {
     id: "peneliti",
-    nama: "Dimas",
+    nama: "Raka",
     role: "Peneliti Tren",
     tugas: "Mencari topik yang sedang naik dan mengumpulkan fakta pendukung.",
     stages: ["riset"],
@@ -100,7 +100,7 @@ export const TEAM: Member[] = [
 /** Pemilik kantor. Bukan bagian dari tim produksi (tidak memegang tahap). */
 export const OWNER: Member = {
   id: "owner",
-  nama: "Kiyu",
+  nama: "Dimas",
   role: "Owner",
   tugas: "Pemilik DPO Studio. Menentukan ide, menyetujui hasil kerja tim, dan memutuskan video mana yang tayang.",
   stages: [],

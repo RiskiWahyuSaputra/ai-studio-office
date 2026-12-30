@@ -245,7 +245,7 @@ function onEvent(e: ServerEvent) {
   }
 }
 
-/** Setiap kejadian penting (tahap beres, menunggu persetujuan, gagal) dilaporkan ke Kiyu oleh yang mengerjakan. */
+/** Setiap kejadian penting (tahap beres, menunggu persetujuan, gagal) dilaporkan ke Dimas oleh yang mengerjakan. */
 function laporKeOwner(lama: Project | undefined, p: Project) {
   // momen besar: video jadi atau berhasil tayang → satu kantor merayakan
   const tayang = (x: Project) => x.unggahan.filter((u) => u.status === "berhasil").length;

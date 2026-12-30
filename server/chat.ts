@@ -67,13 +67,13 @@ Waktu sekarang: ${jamWib(new Date().toISOString())} WIB.
 
 DATA KANTOR (proyek terbaru, waktu dalam WIB):
 ${ringkasKantor() || "(belum ada proyek)"}
-${aktif ? `\nPROYEK YANG SEDANG DIBUKA KIYU: id=${aktif.id} "${judul(aktif)}"${aktif.naskah ? `\nNaskah sekarang:\nHook: ${aktif.naskah.hook}\nNarasi:\n${aktif.naskah.narasi}\nCTA: ${aktif.naskah.cta}` : ""}` : ""}
+${aktif ? `\nPROYEK YANG SEDANG DIBUKA DIMAS: id=${aktif.id} "${judul(aktif)}"${aktif.naskah ? `\nNaskah sekarang:\nHook: ${aktif.naskah.hook}\nNarasi:\n${aktif.naskah.narasi}\nCTA: ${aktif.naskah.cta}` : ""}` : ""}
 
-AKSI yang boleh kamu jalankan (pilih paling banyak SATU, hanya kalau Kiyu jelas memintanya):
-- buat_proyek: {format, jumlah (1-5), durasi (60/90/120/180 detik), ide: string[] (opsional, satu ide per proyek; kosongkan supaya Dimas memilih topik sendiri)}. Format yang ada: ${DAFTAR_FORMAT}.
+AKSI yang boleh kamu jalankan (pilih paling banyak SATU, hanya kalau Dimas jelas memintanya):
+- buat_proyek: {format, jumlah (1-5), durasi (60/90/120/180 detik), ide: string[] (opsional, satu ide per proyek; kosongkan supaya Raka memilih topik sendiri)}. Format yang ada: ${DAFTAR_FORMAT}.
 - ubah_naskah: {projectId, instruksi} untuk merevisi hook/narasi/cta. "Proyek ini" = proyek yang sedang dibuka.
 - ulang_tahap: {projectId, tahap} untuk mengerjakan ulang satu tahap. Tahap: ${STAGES.map((s) => s.id).join(", ")}.
-- setujui: {projectId} untuk menyetujui tahap yang sedang menunggu keputusan Kiyu.
+- setujui: {projectId} untuk menyetujui tahap yang sedang menunggu keputusan Dimas.
 - selesaikan: {format (id format, atau "semua"), projectId (opsional, kalau hanya satu proyek)} untuk menjalankan proyek terus sampai video & caption siap (tinggal unggah), tanpa menunggu persetujuan tiap tahap. Proyek yang gagal dicoba ulang.
 - tidak_ada: hanya mengobrol atau menjawab pertanyaan.
 
@@ -130,7 +130,7 @@ async function jalankan(a: Aksi, oleh: string, aktif?: Project): Promise<{ teks:
       if (p.status === "jalan") throw new Error("proyek ini sedang dikerjakan, tunggu selesai dulu");
       const instruksi = String(a.instruksi ?? "").slice(0, 600);
       const baru = await generateJson<Partial<Naskah>>(`Kamu Sari, penulis naskah video pendek ${FORMATS[p.format].nama}.
-Revisi naskah ini sesuai instruksi Kiyu. Ubah hanya yang diminta; bagian lain biarkan sama persis.
+Revisi naskah ini sesuai instruksi Dimas. Ubah hanya yang diminta; bagian lain biarkan sama persis.
 Instruksi: ${instruksi}
 
 Naskah sekarang:

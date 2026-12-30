@@ -15,7 +15,7 @@ Gaya visual per proyek: **Animasi 2D** (bawaan), **Animasi 3D**, **Pixel Art**, 
 | Karyawan | Peran | Tahap |
 |---|---|---|
 | Ratna | Produser | Menerima proyek baru, membagi tugas |
-| Dimas | Peneliti Tren | 1. Riset topik & fakta |
+| Raka | Peneliti Tren | 1. Riset topik & fakta |
 | Sari | Penulis Naskah | 2. Hook, narasi, CTA |
 | Bayu | Sutradara & Prompt | 3. Adegan + prompt Veo berbahasa Indonesia (gaya Pixel Art atau Sinematik) |
 | Hadi | Akuntan Kredit | 4. Estimasi kredit Flow, catat pemakaian bulanan |
@@ -28,7 +28,7 @@ Klik karyawan di kantor untuk melihat kerjaan dan catatannya. Saat bekerja, kary
 ## Alur kerja
 
 1. Buat proyek: pilih format, isi ide (atau kosongkan).
-2. Dimas, Sari, dan Bayu bekerja otomatis sampai prompt Veo siap.
+2. Raka, Sari, dan Bayu bekerja otomatis sampai prompt Veo siap.
 3. **Giliranmu (mode Ilustrasi, bawaan):** salin prompt gambar tiap adegan ke aplikasi Gemini, unduh gambarnya berurutan, lalu seret semuanya ke panel. Video dirakit dengan React (Remotion): gerak kamera, efek suasana, subtitle karaoke, dan narasi VoxCPM.
    **Mode Klip Flow:** buka [Google Flow](https://labs.google/fx/tools/flow), tempel prompt tiap adegan, render, lalu seret ZIP hasil "download proyek" Flow (atau semua klipnya) ke panel. Klip dicocokkan ke adegan lewat angka di nama file, kemiripan nama dengan prompt, lalu urutan waktu dibuat; hasilnya bisa dicek lewat pratinjau dan ditukar. Kredit Flow tidak punya API, jadi langkah ini manual.
 4. Klik **Setujui & lanjut**. Hadi mencatat kredit, Nanda merender video final, lalu Putri menulis caption.

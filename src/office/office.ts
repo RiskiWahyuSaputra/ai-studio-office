@@ -35,7 +35,7 @@ const RAPAT = [
   [["k", "Rapat kilat ya, 2 menit"], ["k", "Views kemarin naik 40%!"], ["p", "Wih, gila! 🔥"], ["k", "Pertahankan hook 3 detik pertama"], ["p", "Aman, bos"], ["k", "Oke, lanjut kerja!"]],
   [["k", "Cek papan dulu ya"], ["k", "Kolom review numpuk nih"], ["p", "Aku bantu review!"], ["k", "Sip. Jangan lupa makan siang"], ["p", "Traktir dong 😆"], ["k", "Haha, nanti. Bubar!"]],
 ] as ["k" | "p", string][][];
-// ruang owner (Kiyu) di sisi kanan, dipisah dinding dengan pintu
+// ruang owner (Dimas) di sisi kanan, dipisah dinding dengan pintu
 const ROOM_X = 390;
 const DOOR = { y1: 150, y2: 186 };
 const OWNER_DESK: Desk = { x: 414, y: 120, seat: { x: 440, y: 118 }, frontY: 168 };
@@ -99,9 +99,9 @@ const OBROLAN = [
   ["Semalam nonton apa?", "Film horor, gak bisa tidur", "Bisa jadi konten tuh!"],
   ["Caption-nya pakai emoji?", "Boleh, biar rame", "Siap 👍"],
   ["Ciko tidur di sofa lagi", "Biarin, dia maskot kita", "Haha, iya"],
-  ["Bubbie tadi nyelonong ke ruang Kiyu", "Hitam-hitam gitu, kayak hantu", "Cocok buat konten horor 😹"],
+  ["Bubbie tadi nyelonong ke ruang Dimas", "Hitam-hitam gitu, kayak hantu", "Cocok buat konten horor 😹"],
   ["Ochi bulunya rontok di kursiku", "Namanya juga kucing putih", "Untung lucu"],
-  ["Kiyu lagi cek proyek", "Semoga di-approve", "Pasti, naskahnya bagus"],
+  ["Dimas lagi cek proyek", "Semoga di-approve", "Pasti, naskahnya bagus"],
 ];
 const OBROLAN_MABAR = [
   ["Mabar FIFA, yuk!", "Gas! Aku pakai Madrid", "GOOOL! ⚽", "Curang ih, rematch!"],
@@ -152,7 +152,7 @@ export interface Office {
   handoff(fromId: string, toId: string, label: string): void;
   /** semua yang senggang bersorak + konfeti */
   rayakan(teks?: string): void;
-  /** anggota tim berjalan ke ruang Kiyu dan melapor */
+  /** anggota tim berjalan ke ruang Dimas dan melapor */
   lapor(fromId: string, text: string): void;
   select(id: string | null): void;
   onSelect(cb: (id: string | null) => void): void;
@@ -604,7 +604,7 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
     }
   }
 
-  /** Kiyu memanggil semua yang senggang untuk rapat singkat di depan papan kanban. */
+  /** Dimas memanggil semua yang senggang untuk rapat singkat di depan papan kanban. */
   function planRapat(kiyu: Actor): boolean {
     if (rapat) return false;
     const peserta = actors.filter((x) => x !== kiyu && senggang(x)).slice(0, 9);
@@ -636,7 +636,7 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
       if (i >= 0) x.steps.splice(i, 1);
     };
     const hadir = r.peserta.filter(ikut);
-    // Kiyu dipanggil kerja, semua peserta bubar, atau kelamaan
+    // Dimas dipanggil kerja, semua peserta bubar, atau kelamaan
     if (!ikut(r.kiyu) || !hadir.length || now - r.mulai > 80000) {
       [r.kiyu, ...r.peserta].forEach(lepas);
       rapat = null;
@@ -666,7 +666,7 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
     rapat = null;
   }
 
-  /** Kiyu keliling: cek papan kanban, menyapa satu anggota tim, atau ngopi. */
+  /** Dimas keliling: cek papan kanban, menyapa satu anggota tim, atau ngopi. */
   function planOwner(a: Actor) {
     a.steps = [];
     if (Math.random() < 0.2 && planRapat(a)) return;
@@ -735,7 +735,7 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
       goTo(a, stand, OWNER_DESK.frontY);
       a.steps.push({ kind: "say", text: `Bos, ${text}`, ms: 3200 }, { kind: "wait", ms: 3300 });
       returnToDesk(a, OWNER_DESK.frontY);
-      // Kiyu menjawab saat pelapor kira-kira sudah sampai
+      // Dimas menjawab saat pelapor kira-kira sudah sampai
       const jarak = Math.abs(a.pos.x - stand.x) + Math.abs(a.pos.y - stand.y);
       setTimeout(() => api.say(OWNER.id, pick(["Oke, makasih!", "Siap, aku cek", "Mantap 👍", "Noted!"]), 2600), (jarak / SPEED) * 1000 + 3400);
     },
@@ -1042,7 +1042,7 @@ export function createOffice(canvas: HTMLCanvasElement): Office {
     ctx.fillStyle = "#3a2f55";
     ctx.fillRect(409, 9, 54, 20);
     const nyala = 0.75 + 0.25 * Math.sin(t * 1.8);
-    drawText(ctx, "KIYU", 421, 12, `rgba(126, 232, 180, ${nyala})`);
+    drawText(ctx, "DIMAS", 418, 12, `rgba(126, 232, 180, ${nyala})`);
     drawText(ctx, "OWNER", 418, 21, "#c8bfe0");
     // plakat tombol putar perak
     ctx.fillStyle = "#1b1726";

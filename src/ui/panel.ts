@@ -227,7 +227,7 @@ function renderList(s: UiState): string {
         <input name="ide" maxlength="200" placeholder="mis. kabel meja kerja selalu kusut, atau kosongkan" />
       </label>
       <button class="btn btn-primary" type="submit">Serahkan ke tim</button>
-      <p class="hint">Kosongkan ide supaya Dimas memilih topik sendiri.</p>
+      <p class="hint">Kosongkan ide supaya Raka memilih topik sendiri.</p>
     </form>
   </section>
 
@@ -528,7 +528,7 @@ export const PETUNJUK: Partial<Record<Project["tahap"], (p: Project, s: UiState)
 function sectionRiset(p: Project) {
   const r = p.riset;
   if (!r) return "";
-  return `<details class="card" open><summary><h3>Riset · Dimas</h3>${ulangBtn("riset")}</summary>
+  return `<details class="card" open><summary><h3>Riset · Raka</h3>${ulangBtn("riset")}</summary>
     <p><strong>${esc(r.sudut)}</strong></p>
     <p class="muted">${esc(r.alasan)}</p>
     <ul class="bullets">${(r.fakta ?? []).map((f) => `<li>${esc(f)}</li>`).join("")}</ul>

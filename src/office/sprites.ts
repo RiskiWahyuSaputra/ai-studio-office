@@ -402,6 +402,10 @@ const FONT: Record<string, string[]> = {
   P: ["110", "101", "110", "100", "100"],
   V: ["101", "101", "101", "101", "010"],
   Q: ["111", "101", "101", "111", "001"],
+  D: ["110", "101", "101", "101", "110"],
+  M: ["101", "111", "111", "101", "101"],
+  A: ["010", "101", "111", "101", "101"],
+  S: ["111", "100", "111", "001", "111"],
 };
 
 export function drawText(ctx: Ctx, text: string, x: number, y: number, c: string) {
@@ -422,7 +426,7 @@ export function drawBossDesk(ctx: Ctx, x: number, y: number, t: number, on: bool
   px(ctx, x + 2, y + 15, 4, 5, "#2a1916");
   px(ctx, x + 46, y + 15, 4, 5, "#2a1916");
   // monitor (dari belakang) dengan cahaya mint
-  // monitor rendah supaya wajah Kiyu tetap terlihat
+  // monitor rendah supaya wajah Dimas tetap terlihat
   px(ctx, x + 16, y - 6, 20, 6, "#23212e");
   px(ctx, x + 17, y - 5, 18, 4, "#2f2c3d");
   px(ctx, x + 25, y, 2, 1, "#23212e");
