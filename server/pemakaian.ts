@@ -201,8 +201,8 @@ async function kuotaEleven(): Promise<InfoKuota["eleven"]> {
       batas: batasLokal,
       catatan:
         (e as Error).message === "izin"
-          ? 'Perkiraan dari narasi yang dibuat Kantor PovQ bulan ini (contoh suara yang dibuat di luar aplikasi tidak ikut terhitung). Untuk angka resmi, aktifkan izin "User → Read" di kunci API ElevenLabs.'
-          : "ElevenLabs tidak bisa dihubungi, pakai hitungan Kantor PovQ bulan ini.",
+          ? 'Perkiraan dari narasi yang dibuat DPO Studio bulan ini (contoh suara yang dibuat di luar aplikasi tidak ikut terhitung). Untuk angka resmi, aktifkan izin "User → Read" di kunci API ElevenLabs.'
+          : "ElevenLabs tidak bisa dihubungi, pakai hitungan DPO Studio bulan ini.",
     };
   }
   cacheEleven = { waktu: Date.now(), data };

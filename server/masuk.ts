@@ -88,7 +88,7 @@ const halamanLogin = (pesan = "") => {
   <input id="pin" type="password" name="password" autocomplete="current-password" required autofocus aria-describedby="ket" />`;
   return `<!doctype html>
 <html lang="id"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta name="robots" content="noindex" /><title>Masuk · Kantor PovQ</title>
+<meta name="robots" content="noindex" /><title>Masuk · DPO Studio</title>
 <style>
   *{box-sizing:border-box} body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1b1d2a;color:#eef0f7;
   font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;padding:20px}
@@ -103,7 +103,7 @@ const halamanLogin = (pesan = "") => {
   .galat{color:#ffb4b4;background:#4a2430;border-radius:8px;padding:9px 11px;font-size:.9rem}
 </style></head><body>
 <form method="post" action="/masuk">
-  <h1>Kantor PovQ</h1>
+  <h1>DPO Studio</h1>
   <p id="ket">${pin ? `Masukkan PIN ${n} digit untuk membuka kantor.` : "Masukkan password untuk membuka kantor."}</p>
   ${pesan ? `<div class="galat" role="alert">${esc(pesan)}</div>` : ""}
   ${isian}

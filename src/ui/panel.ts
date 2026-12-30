@@ -403,7 +403,7 @@ function renderOwner(s: UiState): string {
   <section class="card">
     <div class="member-head">
       <span class="swatch swatch-lg" style="background:${OWNER.look.shirt2}"></span>
-      <div><h2>Ruang ${esc(OWNER.nama)}</h2><p class="role">${esc(OWNER.role)} PovQ</p></div>
+      <div><h2>Ruang ${esc(OWNER.nama)}</h2><p class="role">${esc(OWNER.role)} DPO Studio</p></div>
     </div>
     <p>${esc(OWNER.tugas)}</p>
     <dl class="owner-stat">
@@ -1109,7 +1109,7 @@ export function renderKuota(k: InfoKuota): string {
   if (t?.aktif) {
     const sisa = Math.max(0, t.batas - t.terpakai);
     const habis = t.habis || sisa === 0;
-    const judul = `Suara narasi Gemini TTS (Fenrir)${t.akunKhusus ? ", kunci GEMINI_TTS_API_KEY" : ""}: ${t.terpakai} dari sekitar ${t.batas} permintaan hari ini (hitungan Kantor PovQ, Google tidak menyediakan angka resminya). Satu video biasanya 1–2 permintaan. Pulih pukul ${t.reset}.`;
+    const judul = `Suara narasi Gemini TTS (Fenrir)${t.akunKhusus ? ", kunci GEMINI_TTS_API_KEY" : ""}: ${t.terpakai} dari sekitar ${t.batas} permintaan hari ini (hitungan DPO Studio, Google tidak menyediakan angka resminya). Satu video biasanya 1–2 permintaan. Pulih pukul ${t.reset}.`;
     html += habis
       ? `<span class="kuota-habis" title="${esc(judul)}">⚠ Gemini TTS: kuota habis, pulih ${esc(t.reset)}</span>`
       : `<span class="meter" title="${esc(judul)}">

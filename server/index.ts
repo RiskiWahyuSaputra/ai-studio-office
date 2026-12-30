@@ -62,7 +62,7 @@ if (PROD) {
 }
 
 const onListen = () => {
-  console.log(`Kantor PovQ buka di http://localhost:${PORT} (otak karyawan: ${namaModel()})`);
+  console.log(`DPO Studio buka di http://localhost:${PORT} (otak karyawan: ${namaModel()})`);
   kick();
   lanjutkanGambarTertunda();
   mulaiJadwal();

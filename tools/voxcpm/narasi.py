@@ -1,5 +1,5 @@
 """
-Narasi lokal dengan VoxCPM2 untuk Kantor PovQ.
+Narasi lokal dengan VoxCPM2 untuk DPO Studio.
 
 Dipanggil server Node:  python narasi.py tugas.json
 Isi tugas.json:

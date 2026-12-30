@@ -268,7 +268,7 @@ async function siapkanFolder(dir: string, o: OpsiAgy): Promise<{ berubah: boolea
     latar: o.latar ? { file: "latar.wav", volume: o.latar.volume } : null,
     adegan,
   };
-  const isiData = `// Dibuat otomatis oleh Kantor PovQ. Jangan diubah: dibuat ulang setiap render.\nexport const DATA = ${JSON.stringify(data, null, 2)} as const;\n`;
+  const isiData = `// Dibuat otomatis oleh DPO Studio. Jangan diubah: dibuat ulang setiap render.\nexport const DATA = ${JSON.stringify(data, null, 2)} as const;\n`;
   const fileData = path.join(src, "data.ts");
   const lama = await fs.readFile(fileData, "utf8").catch(() => "");
   // rancangan hanya perlu dibuat ulang kalau STRUKTUR video berubah (jumlah adegan, aset, teks, judul).
@@ -338,7 +338,7 @@ ${kode ? `- Adegan dengan \`media: null\` (jenis \`"kode"\`) TIDAK punya gambar/
 - Suara latar \`latar.wav\` (kalau ada) diputar sepanjang video dengan volume dari DATA.
 - Paket yang tersedia HANYA: \`remotion\`, \`@remotion/media\`, \`@remotion/transitions\`, \`@remotion/google-fonts\`. Jangan menambah paket, jangan memakai gambar/font dari internet selain lewat @remotion/google-fonts.
 - Semua animasi deterministik (pakai \`useCurrentFrame\`, \`interpolate\`, \`spring\`, \`random(seed)\` dari remotion; jangan Math.random/Date).
-- JANGAN menjalankan npm, npx, atau render. Aplikasi Kantor PovQ yang akan merender.
+- JANGAN menjalankan npm, npx, atau render. Aplikasi DPO Studio yang akan merender.
 
 ## Gaya PovQ
 ${o.subtitle ? "- Subtitle karaoke besar di bawah tengah (di atas 300px terbawah, aman dari UI TikTok), font tebal (mis. Montserrat 800), kata yang sedang diucapkan disorot. Pastikan ada jarak antar kata (mis. flex dengan `gap`), termasuk di sebelah kata yang disorot, jangan sampai kata menempel. Waktu kata ada di `kata` (detik relatif awal adegan).\n" : ""}- Watermark kecil berisi teks \`DATA.watermark\` di pojok kanan atas (ambil dari DATA, JANGAN menulis nama merek langsung di kode; kalau string kosong, jangan tampilkan watermark).

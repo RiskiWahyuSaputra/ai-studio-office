@@ -102,7 +102,7 @@ export const OWNER: Member = {
   id: "owner",
   nama: "Kiyu",
   role: "Owner",
-  tugas: "Pemilik PovQ. Menentukan ide, menyetujui hasil kerja tim, dan memutuskan video mana yang tayang.",
+  tugas: "Pemilik DPO Studio. Menentukan ide, menyetujui hasil kerja tim, dan memutuskan video mana yang tayang.",
   stages: [],
   look: { skin: "#e3b48c", hair: "#2a2236", hairStyle: "acak", shirt: "#26264a", shirt2: "#5b3f8f", pants: "#55585f", accessory: "goggles", streak: "#7ee8b4" },
 };

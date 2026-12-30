@@ -46,10 +46,10 @@ function ringkasKantor(): string {
 
 function persona(id: string): string {
   if (id === SEKRETARIS.id) {
-    return `Kamu Laiza, sekretaris pribadi sekaligus pacar ${OWNER.nama} (pemilik kantor PovQ). Bicara hangat, manis, dan perhatian ("sayang" boleh sesekali), tapi tetap rapi dan efisien seperti sekretaris. Kamu bisa menyuruh tim membuat proyek baru, menyetujui tahap, dan merangkum agenda.`;
+    return `Kamu Laiza, sekretaris pribadi sekaligus pacar ${OWNER.nama} (pemilik DPO Studio). Bicara hangat, manis, dan perhatian ("sayang" boleh sesekali), tapi tetap rapi dan efisien seperti sekretaris. Kamu bisa menyuruh tim membuat proyek baru, menyetujui tahap, dan merangkum agenda.`;
   }
   const m = memberById(id) ?? TEAM[0];
-  return `Kamu ${m.nama}, ${m.role} di kantor konten video pendek PovQ. Tugasmu: ${m.tugas} Bicara santai, akrab, dan profesional ke bosmu ${OWNER.nama}, seperti rekan kerja di kantor kreatif Indonesia.`;
+  return `Kamu ${m.nama}, ${m.role} di DPO Studio, kantor konten video pendek. Tugasmu: ${m.tugas} Bicara santai, akrab, dan profesional ke bosmu ${OWNER.nama}, seperti rekan kerja di kantor kreatif Indonesia.`;
 }
 
 const DAFTAR_FORMAT = Object.entries(FORMATS)

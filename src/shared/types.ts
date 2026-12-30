@@ -420,7 +420,7 @@ export type ServerEvent =
 export interface InfoKuota {
   eleven: {
     aktif: boolean;
-    /** "api" = angka resmi ElevenLabs, "lokal" = hitungan Kantor PovQ */
+    /** "api" = angka resmi ElevenLabs, "lokal" = hitungan DPO Studio */
     sumber: "api" | "lokal";
     terpakai: number;
     batas: number;

@@ -87,7 +87,7 @@ Di mode Ilustrasi, Bayu menggambar setiap adegan otomatis lewat [Pollinations](h
 
 ### Narasi suara lokal (VoxCPM, tanpa kuota)
 
-Bawaan Kantor PovQ memakai [VoxCPM2](https://github.com/OpenBMB/VoxCPM) (Apache-2.0) yang berjalan di laptop sendiri. Bahasa Indonesia didukung, dan suara dibuat konsisten dengan kloning: kalimat pertama dibuat dari deskripsi suara lalu dipakai sebagai acuan untuk semua kalimat dan part berikutnya. Waktu tiap kata diukur dengan faster-whisper untuk subtitle karaoke.
+Bawaan DPO Studio memakai [VoxCPM2](https://github.com/OpenBMB/VoxCPM) (Apache-2.0) yang berjalan di laptop sendiri. Bahasa Indonesia didukung, dan suara dibuat konsisten dengan kloning: kalimat pertama dibuat dari deskripsi suara lalu dipakai sebagai acuan untuk semua kalimat dan part berikutnya. Waktu tiap kata diukur dengan faster-whisper untuk subtitle karaoke.
 
 ```bash
 cd tools/voxcpm
