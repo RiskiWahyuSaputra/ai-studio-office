@@ -1,5 +1,5 @@
 /**
- * Chat langsung dengan karyawan (dan Laiza). Gemini menjawab sebagai karyawan itu dan boleh memilih satu aksi kantor:
+ * Chat langsung dengan karyawan. Gemini menjawab sebagai karyawan itu dan boleh memilih satu aksi kantor:
  * membuat proyek, merevisi naskah, mengulang tahap, atau menyetujui tahap. Aksi dijalankan di server, hasilnya
  * ditambahkan ke balasan supaya kamu tahu apa yang benar-benar terjadi.
  */
@@ -7,7 +7,7 @@ import { generateJson } from "./ai.ts";
 import { activity } from "./events.ts";
 import { TAHAP_AKHIR_OTOMATIS, kick, lanjut, setujuiOtomatis, ulang } from "./pipeline.ts";
 import { addLog, createProject, getProject, listProjects, updateProject } from "./store.ts";
-import { OWNER, SEKRETARIS, TEAM, memberById } from "../src/shared/team.ts";
+import { OWNER, TEAM, memberById } from "../src/shared/team.ts";
 import { FORMATS, STAGES, type Format, type Naskah, type Project } from "../src/shared/types.ts";
 import type { StageId } from "../src/shared/team.ts";
 
@@ -45,9 +45,6 @@ function ringkasKantor(): string {
 }
 
 function persona(id: string): string {
-  if (id === SEKRETARIS.id) {
-    return `Kamu Laiza, sekretaris pribadi sekaligus pacar ${OWNER.nama} (pemilik DPO Studio). Bicara hangat, manis, dan perhatian ("sayang" boleh sesekali), tapi tetap rapi dan efisien seperti sekretaris. Kamu bisa menyuruh tim membuat proyek baru, menyetujui tahap, dan merangkum agenda.`;
-  }
   const m = memberById(id) ?? TEAM[0];
   return `Kamu ${m.nama}, ${m.role} di DPO Studio, kantor konten video pendek. Tugasmu: ${m.tugas} Bicara santai, akrab, dan profesional ke bosmu ${OWNER.nama}, seperti rekan kerja di kantor kreatif Indonesia.`;
 }

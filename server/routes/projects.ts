@@ -98,7 +98,7 @@ projects.post("/etalase", async (_req, res) => {
   }
 });
 
-/** Chat langsung dengan karyawan/Laiza; boleh menjalankan satu aksi kantor (buat proyek, revisi naskah, dll). */
+/** Chat langsung dengan karyawan; boleh menjalankan satu aksi kantor (buat proyek, revisi naskah, dll). */
 projects.post("/chat", async (req, res) => {
   const b = req.body ?? {};
   const pesan = String(b.pesan ?? "").trim().slice(0, 1000);
