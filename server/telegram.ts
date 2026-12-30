@@ -288,6 +288,14 @@ async function unduhFile(fileId: string, ke: string): Promise<string> {
 
 const mimeDari = (f: string) => (/\.png$/i.test(f) ? "image/png" : /\.webp$/i.test(f) ? "image/webp" : "image/jpeg");
 
+/**
+ * Pesanan dari Telegram: produk digambar 2D & diperagakan dalam animasi (bawaan).
+ * Foto asli beranimasi hanya kalau diminta, mis. "pakai foto asli".
+ */
+const tampilanDari = (teks: string): "2d" | "foto" =>
+  /foto\s*(produk\s*)?(asli|nyata)|pakai\s*foto|realistis/i.test(teks) ? "foto" : "2d";
+const NAMA_TAMPILAN = { "2d": "digambar 2D & diperagakan", foto: "foto asli beranimasi" } as const;
+
 /** Foto + keterangan → produk baru. Deskripsi produk ditulis AI dari foto. */
 async function pesananFoto(chat: number, pesan: Pesan[]) {
   const keterangan = pesan.map((m) => m.caption ?? "").join(" ").trim();
@@ -319,7 +327,7 @@ Balas JSON: {"nama": string, "harga": string, "link": string, "keunggulan": stri
   const nama = (r.nama || keterangan.split(/[,\n]/)[0] || "Produk").trim().slice(0, 160);
   const link = r.link && /^https:\/\/\S+$/.test(r.link.trim()) ? r.link.trim() : undefined;
   const p = await buatProyek(
-    { nama, harga: r.harga?.trim() || undefined, keunggulan: r.keunggulan?.trim().slice(0, 1000) || undefined, cta: "cek link produk di bio", link, tampilanProduk: "foto" },
+    { nama, harga: r.harga?.trim() || undefined, keunggulan: r.keunggulan?.trim().slice(0, 1000) || undefined, cta: "cek link produk di bio", link, tampilanProduk: tampilanDari(keterangan) },
     (r.arahan ?? "").trim().slice(0, 300),
     file.map((f) => ({ file: f, hapusAsal: true })),
   );
@@ -345,6 +353,7 @@ const BANTUAN = `Cukup ketik perintah, foto produk diambil dari galeri Kantor. C
 "video Spirulina"
 
 Harga boleh ditulis di perintah (mis. 250rb); kalau tidak, dipakai harga yang tersimpan.
+Produk digambar 2D & diperagakan dalam animasi. Mau pakai foto asli produk? Tambahkan "pakai foto asli".
 
 Perintah:
 /produk — semua produk di galeri
@@ -413,7 +422,7 @@ Balas JSON: {"produk": number, "terlarang": boolean, "harga": string, "link": st
   const baru: string[] = [];
   for (const a of arahan) {
     const p = await buatProyek(
-      { nama: pilih.nama, harga, link, keunggulan, cta: "cek link produk di bio", tampilanProduk: pilih.tampilan ?? "foto", sumberGaleri: pilih.galeri?.file },
+      { nama: pilih.nama, harga, link, keunggulan, cta: "cek link produk di bio", tampilanProduk: tampilanDari(t), sumberGaleri: pilih.galeri?.file },
       a.trim().slice(0, 300),
       pilih.foto.map((file) => ({ file })),
     );
@@ -422,7 +431,7 @@ Balas JSON: {"produk": number, "terlarang": boolean, "harga": string, "link": st
   const terakhir = daftarAntrean().at(-1);
   await kirim(
     chat,
-    `✅ ${arahan.length} video ${pilih.nama} dipesan:\n${arahan.map((a) => `• ${a.trim() || "sudut bebas"}`).join("\n")}\n\nHarga: ${harga ? `Rp${harga}` : "belum ada (tulis di perintah, mis. 250rb)"}${link ? "" : "\nLink: belum ada, isi di Kantor supaya masuk etalase"}${keunggulan ? `\n\nDeskripsi:\n${keunggulan}` : ""}\n\n${terakhir ? keteranganAntrean(terakhir.id) : ""}`,
+    `✅ ${arahan.length} video ${pilih.nama} dipesan:\n${arahan.map((a) => `• ${a.trim() || "sudut bebas"}`).join("\n")}\nTampilan produk: ${NAMA_TAMPILAN[tampilanDari(t)]}\n\nHarga: ${harga ? `Rp${harga}` : "belum ada (tulis di perintah, mis. 250rb)"}${link ? "" : "\nLink: belum ada, isi di Kantor supaya masuk etalase"}${keunggulan ? `\n\nDeskripsi:\n${keunggulan}` : ""}\n\n${terakhir ? keteranganAntrean(terakhir.id) : ""}`,
   );
   for (const id of baru) await mulaiProgres(chat, id);
 }
