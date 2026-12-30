@@ -390,7 +390,9 @@ async function pesananTeks(chat: number, teks: string) {
   }
 
   const terlarang = isiGaleri().filter((x) => x.terlarang);
-  const r = await generateJson<{ produk: number; terlarang: boolean; harga: string; link: string; arahan: string[] }>(
+  // Gemini kadang lambat (lebih dari semenit); beri tanda pesanan diterima supaya tidak dikira bot mati
+  await kirim(chat, "⏳ Pesanan diterima, sedang dibaca...").catch(() => {});
+  const r = await generateJson<{ produk: number; terlarang: boolean; harga: string; link: string; jumlah: number; arahan: string[] }>(
     `Pemilik kanal mengirim pesan ke bot pembuat video promosi produk. Tentukan produk mana yang dimaksud dan sudut/ide video yang diminta.
 Daftar produk (nomor: nama):
 ${g.map((x, i) => `${i + 1}: ${x.nama}`).join("\n") || "(kosong)"}
@@ -404,8 +406,9 @@ Aturan:
 - "terlarang": true kalau yang diminta termasuk produk yang tidak boleh dibuatkan video.
 - "harga": harga kalau disebut di pesan (mis. "250rb" → "250.000"), selain itu "".
 - "link": tautan https kalau ada di pesan, selain itu "".
-- "arahan": daftar sudut/ide video, SATU elemen per video yang diminta (mis. "bikin 3 video: A, B, C" → 3 elemen). Kalau diminta beberapa video tanpa sudut, isi sudut berbeda yang menarik. Kalau satu video tanpa sudut, satu elemen string kosong. Maksimal 5.
-Balas JSON: {"produk": number, "terlarang": boolean, "harga": string, "link": string, "arahan": string[]}`,
+- "jumlah": banyak video yang DIMINTA TEGAS di pesan (mis. "3 video", "dua video", atau daftar sudut A, B, C → 3). Kalau tidak disebut, 1. Jangan menambah video sendiri. Maksimal 5.
+- "arahan": tepat sebanyak "jumlah", satu sudut/ide per video, memakai kata-kata pemilik (mis. "untuk ibu rumah tangga" → ["untuk ibu rumah tangga"]). Jangan mengarang sasaran atau klaim baru (mis. sebelum–sesudah) yang tidak diminta. Kalau diminta beberapa video tanpa sudut, isi sudut berbeda yang menarik. Kalau satu video tanpa sudut, [""].
+Balas JSON: {"produk": number, "terlarang": boolean, "harga": string, "link": string, "jumlah": number, "arahan": string[]}`,
   );
   if (r.terlarang) {
     return void (await kirim(chat, "Produk rokok elektrik / cairan nikotin tidak bisa dibuatkan video: promosinya dilarang di TikTok, Instagram, Facebook, dan YouTube, jadi akunmu bisa kena sanksi."));
@@ -418,7 +421,8 @@ Balas JSON: {"produk": number, "terlarang": boolean, "harga": string, "link": st
   const link = r.link && /^https:\/\/\S+$/.test(r.link.trim()) ? r.link.trim() : pilih.link;
   if (!pilih.keunggulan && pilih.galeri) await kirim(chat, `✍️ Menulis deskripsi ${pilih.nama} dari fotonya...`);
   const keunggulan = pilih.galeri ? await deskripsiGaleri(pilih.galeri) : pilih.keunggulan;
-  const arahan = (r.arahan?.length ? r.arahan : [""]).slice(0, 5);
+  const jumlah = Math.min(5, Math.max(1, Math.round(Number(r.jumlah) || 1)));
+  const arahan = Array.from({ length: jumlah }, (_, i) => String(r.arahan?.[i] ?? ""));
   const baru: string[] = [];
   for (const a of arahan) {
     const p = await buatProyek(
